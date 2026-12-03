@@ -26,6 +26,7 @@ A voice AI service feedback survey demo built with Agora and Next.js. Discuss a 
 - **Adaptive follow-ups:** discuss specific positive experiences, concerns, and improvement suggestions.
 - **Feedback recap:** ask for a spoken summary and correct anything that does not reflect what you said.
 - **Voice and transcript:** share feedback aloud and follow the conversation in text.
+- **Feedback:** after a call, tell us how it went and what you want to build. If the demo is not your use case, choose **Don't see your use case?** under the start button. For a self-hosted demo, configure delivery in `lib/submit-feedback.ts` to collect responses.
 
 ## Tech Stack
 

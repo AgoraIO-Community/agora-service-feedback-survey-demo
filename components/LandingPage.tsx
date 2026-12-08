@@ -1,5 +1,7 @@
 'use client';
 
+import { ensureWorkspaceSession } from '@/lib/browser-workspace';
+
 import { type ReactNode } from 'react';
 import { EMPTY_INSPECTION, type InspectionSnapshot } from '@/lib/inspection';
 import type { AgentSignalSnapshot } from '@/lib/agent-signal';
@@ -12,6 +14,7 @@ import { ConversationWorkspace } from './ConversationWorkspace';
 import { QuickstartPreCallCard } from './QuickstartPreCallCard';
 import { ScenarioInspector } from './ScenarioInspector';
 import { DeveloperGuide } from './DeveloperGuide';
+import { SurveyWorkspace } from './SurveyWorkspace';
 import { ConversationPanel } from './agent-ui/conversation-panel';
 import { Button } from './ui/button';
 
@@ -129,6 +132,7 @@ export default function LandingPage() {
       // 2. Run agent invite and RTM setup in parallel — both only need the token response.
       //    RTM must be ready before ConversationComponent mounts so AgoraVoiceAI
       //    can subscribe immediately. Agent invite is non-fatal.
+      await ensureWorkspaceSession().catch(() => {});
       const [agentData, rtm] = await Promise.all([
         // 2a. Start the AI agent
         fetch('/api/invite-agent', {
@@ -279,8 +283,20 @@ export default function LandingPage() {
   }, [showConversation, agoraData, handleEndConversation]);
 
   return (
-    <ScenarioShell ui={ui} active={showConversation} loading={isLoading} error={error} disabled={false} onStart={handleStartConversation} endedByTimeout={endedByTimeout}
+    <ScenarioShell
+      ui={ui}
+      active={showConversation}
+      loading={isLoading}
+      error={error}
+      disabled={false}
+      onStart={handleStartConversation}
+      endedByTimeout={endedByTimeout}
       onBuild={openBuild} buildOpen={buildOpen} onBuildOpenChange={setBuildOpen} onCloseBuildAutoFocus={restoreBuildFocus}
+      business={
+        <SurveyWorkspace
+          active={showConversation}
+        />
+      }
     >
       {agentJoinError && <p role="alert">The assistant could not connect. End this session and try again.</p>}
       {error && <p className="demo-workspace-fallback" role="alert">{error}</p>}

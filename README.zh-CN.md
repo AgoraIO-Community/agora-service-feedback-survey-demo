@@ -22,6 +22,7 @@
 
 ## 功能
 
+- 查看和修订带版本的调查草稿，区分跳过与未回答，并单独选择是否同意后续联系。确认后提交并获得一份沙盒回执。
 - **解决情况回顾：** 讨论问题已解决、部分解决或未解决。
 - **可选满意度评分：** 给出 1–5 分、澄清评分或跳过。
 - **适应性追问：** 讨论具体的积极体验、顾虑和改进建议。
@@ -111,6 +112,10 @@ pnpm run dev
 Community 官方演示站通过 GitHub Actions 在验证通过后部署生产环境。仅修改 README 或文档不会部署；`main` 上的应用、静态资源、依赖和构建配置变更会触发部署。凭据、路径过滤和手动部署详见[维护者部署说明（英文）](https://github.com/AgoraIO-Community/agora-service-feedback-survey-demo/blob/main/docs/npm-release.md#production-website-deployment-with-github-actions)。生产部署 workflow 仅在 Community 仓库运行。
 
 <a id="how-it-works"></a>
+### 沙盒存储和语音工具
+
+需要保留沙盒记录时，请运行使用 Node.js 24 的单个 Next.js 实例并提供可写磁盘。SQLite 默认存放在 `.scenario-data/` 中。使用 Docker 或托管服务器时，将 `SCENARIO_DB_PATH` 指向持久卷中的文件。Vercel 可用来部署语音预览，完整沙盒需要持久化的 Node.js 主机。本地可手动编辑记录。要让托管语音助手使用同一份记录，请将 `SCENARIO_TOOL_BASE_URL` 设置为该服务器受信任的公开 HTTPS 源，并在启动语音前加载工作区。
+
 
 ## 使用流程
 

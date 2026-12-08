@@ -2,7 +2,7 @@
 
 ## Components
 
-The browser uses Agora RTC for audio and RTM for transcript and Agent events. Next.js only signs credentials and starts/stops the managed Agent. No business session, data API, local file store or persistent application database is required. Native Node.js, Docker and a Next.js-compatible serverless deployment use the same conversation flow. Actual hosted voice acceptance remains a separate check.
+The browser uses Agora RTC for audio and RTM for transcripts and Agent events. Next.js serves the sandbox workspace and starts and stops the managed Agent. Manual actions and configured HTTPS voice tools use the same SQLite store.
 
 ## Session time limit
 
@@ -16,7 +16,7 @@ The page requests an RTC/RTM token and starts the managed Agent using requester_
 
 ## State
 
-Scenario instructions and static public reference material are bundled with the app. Current-call transcript, activity and Inspector state live in browser memory. There is no business Map, writable result file, business API or application database.
+Scenario instructions and public fixtures are bundled. The browser retains current-call transcript, activity and Inspector state in memory. SQLite stores sandbox drafts and confirmed records.
 
 ## Ownership and invariants
 
@@ -24,26 +24,25 @@ LandingPage owns bootstrap and RTM. ConversationComponent owns RTC/toolkit subsc
 
 ## Deployment
 
-The browser uses Agora RTC for audio and RTM for transcript and Agent events. Next.js only signs credentials and starts/stops the managed Agent. No business session, data API, local file store or persistent application database is required. Native Node.js, Docker and a Next.js-compatible serverless deployment use the same conversation flow. Actual hosted voice acceptance remains a separate check.
+The browser uses Agora RTC for audio and RTM for transcripts and Agent events. Next.js serves the sandbox workspace and starts and stops the managed Agent. Manual actions and configured HTTPS voice tools use the same SQLite store.
 
-Supply NEXT_PUBLIC_AGORA_APP_ID at build and runtime and keep NEXT_AGORA_APP_CERTIFICATE server-only. No persistent volume is required. Synthetic verification does not prove real speech or hosted reachability.
+Supply NEXT_PUBLIC_AGORA_APP_ID at build and runtime and keep NEXT_AGORA_APP_CERTIFICATE server-only. Use a writable persistent volume for the SQLite sandbox. Synthetic verification does not prove real speech or hosted reachability.
 
 ## Usage FAQ ownership
 
 `components/ScenarioFaq.tsx` owns static usage answers; `styles/faq.css` owns disclosure styling, scrolling and transitions. Its header trigger and content share a Radix Dialog root in `LandingPage`. Dialog handles focus trapping, Escape/backdrop dismissal and returning focus to the trigger. FAQ has no session or business API calls.
 
 
-## Phase-one conversation update — 2026-11-08
+## Sandbox workflow
 
-Share what worked, explain specific concerns and suggest improvements in a short, adaptive interview. This first version is conversation-only. No business data lookup, external tools, database, record writes, saved results, or cross-session business history are available. Keep details in the current conversation. Do not claim a real registration, reminder, survey submission, callback, payment or saved result. Do not request secrets or unnecessary personal identifiers.
+Review and edit a versioned survey draft, distinguish skipped from unanswered items, choose follow-up permission separately, and submit one sandbox receipt after review.
 
-See [current capabilities](README.md#what-you-can-do), the [conversation contract](ARCHITECTURE.md#conversation-behavior) and [verification guidance](AGENTS.md#verification-and-maintenance). Tools remain disabled, and no persistent business operations are provided.
 
 ## Conversation behavior
 
 ### Conversation flow
 
-Ask permission for a short feedback conversation and explain once that the feedback is not submitted or saved here. If the caller has already agreed or shared their experience, acknowledge it and ask only for the next missing answer.
+Ask permission for a short feedback conversation. In a tool-enabled call, explain the sandbox draft and ask for review and confirmation before submission. If the caller has already agreed or shared their experience, acknowledge it and ask only for the next missing answer.
 
 Establish whether the issue was resolved, partly resolved or unresolved in the caller's own words. If they have no experience to discuss, let them choose a clearly hypothetical example or decline; do not create a fictional service history for them.
 
@@ -59,7 +58,7 @@ Read back a faithful recap when requested or before a natural close: resolution,
 
 ### Capability boundary
 
-No support case, survey database or submission tool is connected. Do not invent answers, infer sentiment, infer permission to contact, infer a rating from tone, convert scales without agreement or create completed/abandoned records. Do not collect contact details, save or share feedback, troubleshoot or change the original support case, promise a callback or claim an escalation was sent. Keep hypothetical examples distinct from the caller's own experience.
+Store a sandbox receipt only after confirmation of the reviewed draft. Keep follow-up permission separate, and avoid case edits, compensation promises, and actual outreach.
 
 ### Source ownership
 
@@ -79,3 +78,9 @@ The Agent start/stop routes explicitly mint tokens with `ConvoAITokenBuilder.bui
 ## Lint dependency security compatibility
 
 The registry audit reports GHSA-g3hv-75wg-m249 in minimatch 10.2.6, including the latest typescript-estree 8.72.2 dependency range. A parent-scoped pnpm override selects minimatch 11.0.1 only for `@typescript-eslint/typescript-estree>minimatch`; it does not replace unrelated consumers. Node.js 24 satisfies its runtime requirement, and the caller uses the retained CommonJS `minimatch` function with `dot: true`. Recheck and remove this compatibility override when the upstream dependency range includes a patched version. Run the complete verification suite and an official-registry audit after lockfile updates.
+
+## Editable survey draft
+
+Rate from one to five or skip. Review answers and follow-up permission before submitting. Corrections advance the draft revision and invalidate stale submissions. A retry with the same confirmation returns the stored receipt.
+
+For persistent sandbox records, run a single Next.js instance on Node.js 24 with a writable disk. SQLite defaults to `.scenario-data/`. Set `SCENARIO_DB_PATH` to a file on a persistent volume for Docker or a hosted server. Use Vercel for the voice preview or deploy the full sandbox on a persistent Node.js host. Manual edits work on localhost. To let the managed Agent use the same records, set `SCENARIO_TOOL_BASE_URL` to the trusted public HTTPS origin of that server and load the workspace before starting the voice session.

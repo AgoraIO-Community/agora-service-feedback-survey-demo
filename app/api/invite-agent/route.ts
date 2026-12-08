@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { getWorkspaceSession } from '@/lib/workspace-session';
 import {
   AgoraClient,
   Agent,
@@ -47,7 +48,18 @@ export async function POST(request: NextRequest) {
     // AgoraClient authenticates API calls to the Agora Conversational AI service.
     // area: change to Area.EU or Area.AP for European or Asia-Pacific deployments.
     const scenario = getScenarioConfig();
-    const scenarioTools = getScenarioTools();
+    const workspaceSession = getWorkspaceSession(request);
+    const toolBaseUrl = process.env.SCENARIO_TOOL_BASE_URL?.trim();
+    const scenarioTools = workspaceSession.hasCookie && toolBaseUrl?.startsWith('https://')
+      ? getScenarioTools({
+          baseUrl: toolBaseUrl,
+          channelName: channel_name,
+          requesterId: workspaceSession.participantId,
+          secret: appCertificate,
+        })
+      : [];
+    const toolsEnabled = scenarioTools.length > 0;
+
     // The explicit builder avoids the SDK 2.14 / agora-token 2.0.7
     // positional-argument mismatch that otherwise creates a one-second token.
     const token = ConvoAITokenBuilder.buildToken(
@@ -65,7 +77,7 @@ export async function POST(request: NextRequest) {
     // Omit vendor API keys for supported models — AgentKit infers reseller presets on start (see Agora Console / billing).
     const agent = new Agent({
       client,
-      instructions: getScenarioPrompt(scenario.id),
+      instructions: getScenarioPrompt(scenario.id, { toolsEnabled }),
       greeting: scenario.greeting,
       failureMessage: 'Please wait a moment.',
       maxHistory: 50,
@@ -89,8 +101,27 @@ export async function POST(request: NextRequest) {
         },
       },
       // RTM is required for transcript events in the browser client.
-      // This first version never enables business tools.
-      advancedFeatures: { enable_rtm: true, enable_tools: false },
+      // Tools are enabled automatically only when an HTTPS tool base URL is available.
+      advancedFeatures: { enable_rtm: true, enable_tools: toolsEnabled },
+      fillerWords: toolsEnabled
+        ? {
+            enable: true,
+            trigger: {
+              mode: 'fixed_time',
+              fixed_time_config: { response_wait_ms: 1500 },
+            },
+            content: {
+              mode: 'static',
+              static_config: {
+                phrases: [
+                  'One moment while I record that.',
+                  'Let me save that to your survey draft.',
+                ],
+                selection_rule: 'round_robin',
+              },
+            },
+          }
+        : undefined,
       // Required for browser RTM events:
       // - data_channel: 'rtm' enables RTM delivery path for state/metrics/errors
       // - enable_error_message emits AGENT_ERROR payloads

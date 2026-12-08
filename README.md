@@ -21,6 +21,7 @@ A voice AI service feedback survey demo built with Agora and Next.js. Discuss a 
 
 ## Features
 
+- Review and edit a versioned survey draft, distinguish skipped from unanswered items, choose follow-up permission separately, and submit one sandbox receipt after review.
 - **Resolution review:** discuss whether your support issue was resolved, partly resolved, or unresolved.
 - **Optional satisfaction rating:** give a one-to-five score, clarify it, or skip the rating.
 - **Adaptive follow-ups:** discuss specific positive experiences, concerns, and improvement suggestions.
@@ -101,6 +102,10 @@ Each session ends automatically after 10 minutes; choose Start again to continue
 3. Add `NEXT_PUBLIC_AGORA_APP_ID` and `NEXT_AGORA_APP_CERTIFICATE` under **Environment Variables**, then deploy.
 
 The maintained Community demo uses GitHub Actions for production deployment after verification. README/documentation-only updates do not deploy; application, asset, dependency and build configuration changes on `main` do. See [maintainer deployment setup](https://github.com/AgoraIO-Community/agora-service-feedback-survey-demo/blob/main/docs/npm-release.md#production-website-deployment-with-github-actions) for credentials, path filters and manual deployment. The production workflow runs only in the Community repository.
+
+### Sandbox storage and voice tools
+
+For persistent sandbox records, run a single Next.js instance on Node.js 24 with a writable disk. SQLite defaults to `.scenario-data/`. Set `SCENARIO_DB_PATH` to a file on a persistent volume for Docker or a hosted server. Use Vercel for the voice preview or deploy the full sandbox on a persistent Node.js host. Manual edits work on localhost. To let the managed Agent use the same records, set `SCENARIO_TOOL_BASE_URL` to the trusted public HTTPS origin of that server and load the workspace before starting the voice session.
 
 ## How It Works
 

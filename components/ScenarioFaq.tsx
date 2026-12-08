@@ -31,11 +31,11 @@ const questions = [
   },
   {
     "question": "Will it submit my feedback or fix the case?",
-    "answer": "No. You can hear and correct a recap of your rating, resolution, positive aspects, concerns and suggestions. Nothing is submitted, saved or escalated, and the assistant does not troubleshoot the case or promise compensation or a callback."
+    "answer": "Review your answers and follow-up permission before submitting to the sandbox. The submitted receipt shows the stored responses. Case work and outreach require a separate support service."
   },
   {
     "question": "Can I change what I said?",
-    "answer": "Yes. Tell the assistant which detail to correct, ask it to repeat or clarify an answer, or request a verbal recap. Details are used within the current conversation; this demo does not save business results or remember them across sessions."
+    "answer": "Yes. Edit the draft before submitting or correct an answer aloud when voice tools are available. The latest draft is the one you review for submission."
   },
   {
     "question": "What if my microphone does not work?",

@@ -27,7 +27,7 @@ export const presentation: ScenarioPresentation = {
     "Next.js"
   ],
   "startLabel": "Start feedback survey",
-  "boundaryShort": "Conversation only. No survey submission, saved answers, support-case updates or follow-up.",
+  "boundaryShort": "Sandbox demo. Feedback saves to a local simulated survey record; no real support case or callback is created.",
   "outcomes": [
     {
       "id": "helpful",

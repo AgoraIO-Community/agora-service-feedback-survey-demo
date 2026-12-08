@@ -22,6 +22,7 @@ Agora と Next.js で構築したサービスフィードバック調査の音�
 
 ## 機能
 
+- 版管理されたアンケートの下書きを確認して編集し、スキップと未回答を区別します。フォローアップへの同意は個別に選択し、確認後に送信するとサンドボックスの受領票が表示されます。
 - **解決状況の確認：** 解決済み、一部解決、未解決のいずれかを相談します。
 - **任意の満足度評価：** 1〜5点で評価し、補足やスキップができます。
 - **回答に応じた追加質問：** 良かった点、懸念、改善案を詳しく伝えます。
@@ -111,6 +112,10 @@ pnpm run dev
 Community の公式デモは、GitHub Actions で検証に成功した後に本番へデプロイします。README やドキュメントのみの変更ではデプロイせず、`main` のアプリ、静的アセット、依存関係、ビルド設定の変更で実行します。認証情報、パスフィルター、手動デプロイは[メンテナー向けデプロイ設定（英語）](https://github.com/AgoraIO-Community/agora-service-feedback-survey-demo/blob/main/docs/npm-release.md#production-website-deployment-with-github-actions)を参照してください。本番デプロイの workflow は Community リポジトリでのみ実行します。
 
 <a id="how-it-works"></a>
+### サンドボックスの保存と音声ツール
+
+サンドボックスの記録を保持するには、書き込み可能なディスクを備えた単一の Next.js インスタンスを Node.js 24 で起動します。SQLite の既定の保存先は `.scenario-data/` です。Docker やホスト上では `SCENARIO_DB_PATH` に永続ボリューム内のファイルを指定します。Vercel は音声プレビューに使えます。サンドボックス全体には永続化できる Node.js ホストを使ってください。localhost では手動で編集できます。音声エージェントと記録を共有するには、`SCENARIO_TOOL_BASE_URL` に信頼できる公開 HTTPS オリジンを設定し、音声を開始する前にワークスペースを読み込んでください。
+
 
 ## 使い方
 

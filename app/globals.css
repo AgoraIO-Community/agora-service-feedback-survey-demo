@@ -1372,3 +1372,11 @@ button:disabled {
     justify-items: start;
   }
 }
+
+/* Prevent grid min-content sizing and long identifiers from widening mobile. */
+.demo-business,
+.survey-workspace,
+.survey-workspace :is(.survey-header, .survey-progress-card, .survey-progress-counts, .survey-count-chip, .survey-rating-grid, .survey-rating-option) {
+  min-width: 0;
+}
+.survey-workspace { overflow-wrap: anywhere; }

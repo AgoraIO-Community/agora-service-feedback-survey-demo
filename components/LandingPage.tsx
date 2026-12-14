@@ -135,7 +135,8 @@ export default function LandingPage() {
   }, [callBusy]);
 
   const handleStartConversation = async () => {
-    if (isLoading || showConversation || stopInFlight.current) return;
+    if (stopInFlight.current) return;
+    if (isLoading || showConversation) return;
     setEndedByTimeout(false);
     setSessionTimeRemaining(SESSION_LIMIT_MS / 1000);
     setIsLoading(true);
@@ -247,13 +248,26 @@ export default function LandingPage() {
     [agoraData],
   );
 
-  const finishStop = useCallback(async (agent: string) => {
+  const handleEndConversation = useCallback(async () => {
     if (stopInFlight.current) return;
     stopInFlight.current = true;
     setEnding(true);
+    setError(null);
     setPendingStop(undefined);
+    if (showConversation) {
+      // Disconnect once, before the first network request. A cleanup retry only stops the original agent.
+      setShowConversation(false);
+      setRtmClient(null);
+      setAgoraData(null);
+      setEndedByTimeout(agoraData?.startedAt != null &&
+        Date.now() - agoraData.startedAt >= SESSION_LIMIT_MS);
+      endSession();
+      void rtmClient?.logout().catch(() => console.warn('RTM logout failed.'));
+    }
+    const agent = agoraData?.agentId ?? pendingStop;
     let stopped = false;
     try {
+      if (!agent) return;
       for (let attempt = 0; attempt < 2; attempt++) {
         try {
           const response = await fetch('/api/stop-conversation', {
@@ -276,22 +290,7 @@ export default function LandingPage() {
       setEnding(false);
       stopInFlight.current = false;
     }
-  }, []);
-
-  const handleEndConversation = useCallback(async () => {
-    if (stopInFlight.current) return;
-    setError(null);
-    // Unmount the RTC hooks immediately, even if RTM or the server is offline.
-    setShowConversation(false);
-    setRtmClient(null);
-    setAgoraData(null);
-    setEndedByTimeout(agoraData?.startedAt != null &&
-      Date.now() - agoraData.startedAt >= SESSION_LIMIT_MS);
-    endSession();
-    void rtmClient?.logout().catch(() => console.warn('RTM logout failed.'));
-    const agent = agoraData?.agentId ?? pendingStop;
-    if (agent) await finishStop(agent);
-  }, [agoraData, rtmClient, endSession, pendingStop, finishStop]);
+  }, [agoraData, rtmClient, endSession, pendingStop, showConversation]);
 
   useEffect(() => {
     if (!showConversation || agoraData?.startedAt == null) return;

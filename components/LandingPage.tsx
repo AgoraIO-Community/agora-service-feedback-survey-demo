@@ -5,6 +5,7 @@ import { EMPTY_INSPECTION, type InspectionSnapshot } from '@/lib/inspection';
 import type { AgentSignalSnapshot } from '@/lib/agent-signal';
 import { getScenarioPresentation } from '@/lib/presentation';
 import { FeedbackDrawer, PostCallFeedback } from './DemoFeedback';
+import { SurveyPanel, existingSurveyOwner, surveyOwner } from './SurveyPanel';
 import { ScenarioIdentity } from './ScenarioIdentity';
 import { Dialog } from './ui/dialog';
 import { ScenarioFaq } from './ScenarioFaq';
@@ -71,6 +72,22 @@ const SESSION_LIMIT_MS = 10 * 60 * 1000;
 
 export default function LandingPage() {
   const [showConversation, setShowConversation] = useState(false);
+  const [owner, setOwner] = useState('');
+  useEffect(() => {
+    setOwner(existingSurveyOwner() ?? '');
+    if (typeof BroadcastChannel === 'undefined') return;
+    const resets = new BroadcastChannel('survey-reset');
+    resets.onmessage = () => {
+      sessionStorage.removeItem('service-feedback-draft');
+      setOwner('');
+    };
+    return () => resets.close();
+  }, []);
+  const openSurvey = (fresh = false) => {
+    const key = surveyOwner(fresh);
+    setOwner(key);
+    return key;
+  };
   const ui = useScenarioUi();
   const [buildOpen, setBuildOpen] = useState(false);
   const buildTrigger = useRef<HTMLButtonElement>(null);
@@ -91,6 +108,7 @@ export default function LandingPage() {
   const [sessionTimeRemaining, setSessionTimeRemaining] = useState(SESSION_LIMIT_MS / 1000);
   const [ending, setEnding] = useState(false);
   const stopInFlight = useRef(false);
+  const [pendingStop, setPendingStop] = useState<string>();
 
   // Preload heavy modules on mount so they're already cached when the user
   // clicks "Try it Now" — eliminates the ~1.8s dynamic-import delay.
@@ -103,9 +121,21 @@ export default function LandingPage() {
   const [agoraData, setAgoraData] = useState<AgoraTokenData | null>(null);
   const [rtmClient, setRtmClient] = useState<RTMClient | null>(null);
   const [agentJoinError, setAgentJoinError] = useState(false);
+  const callBusy = showConversation || isLoading || ending;
+  useEffect(() => {
+    if (!callBusy || typeof BroadcastChannel === 'undefined') return;
+    const channel = new BroadcastChannel('survey-call');
+    const announce = () => channel.postMessage('active');
+    channel.onmessage = event => { if (event.data === 'check') announce(); };
+    announce();
+    return () => {
+      channel.postMessage('finished');
+      channel.close();
+    };
+  }, [callBusy]);
 
   const handleStartConversation = async () => {
-    if (isLoading || showConversation) return;
+    if (isLoading || showConversation || stopInFlight.current) return;
     setEndedByTimeout(false);
     setSessionTimeRemaining(SESSION_LIMIT_MS / 1000);
     setIsLoading(true);
@@ -116,7 +146,8 @@ export default function LandingPage() {
     try {
       // 1. Fetch RTC token + channel
       // console.log('Fetching Agora token...');
-      const agoraResponse = await fetch('/api/generate-agora-token');
+      const authorization = 'Bearer ' + openSurvey();
+      const agoraResponse = await fetch('/api/generate-agora-token', { headers: { Authorization: authorization }, cache: 'no-store' });
       const responseData = await agoraResponse.json();
       // console.log('Agora token response: uid =', responseData.uid, 'channel =', responseData.channel);
 
@@ -133,8 +164,9 @@ export default function LandingPage() {
         // 2a. Start the AI agent
         fetch('/api/invite-agent', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: { 'Content-Type': 'application/json', Authorization: authorization },
           body: JSON.stringify({
+            surveyInvite: responseData.surveyInvite,
             requester_id: responseData.uid,
             channel_name: responseData.channel,
           } as ClientStartRequest),
@@ -168,7 +200,7 @@ export default function LandingPage() {
 
       // 3. All dependencies ready — store state and show conversation
       setRtmClient(rtm);
-      setAgoraData({ ...responseData, agentId: agentData?.agent_id, startedAt: Date.now() });
+      setAgoraData({ ...responseData, agentId: agentData?.agent_id, surveySync: agentData?.surveySync, startedAt: Date.now() });
       setShowConversation(true);
     } catch (err) {
       setError('Could not start the feedback survey. Check microphone access and try again.');
@@ -215,56 +247,60 @@ export default function LandingPage() {
     [agoraData],
   );
 
-  const handleEndConversation = useCallback(async () => {
+  const finishStop = useCallback(async (agent: string) => {
     if (stopInFlight.current) return;
     stopInFlight.current = true;
     setEnding(true);
-    setError(null);
+    setPendingStop(undefined);
+    let stopped = false;
     try {
-      if (agoraData?.agentId) {
-        const response = await fetch('/api/stop-conversation', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ agent_id: agoraData.agentId }),
-        });
-        const result = await response.json();
-        if (!response.ok || result.success !== true)
-          throw new Error('Agent stop failed');
+      for (let attempt = 0; attempt < 2; attempt++) {
+        try {
+          const response = await fetch('/api/stop-conversation', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ agent_id: agent }), keepalive: true,
+            signal: AbortSignal.timeout(8000),
+          });
+          const result = await response.json();
+          if (response.ok && result.success) {
+            stopped = true;
+            if (!result.cleanupPending) return;
+          }
+        } catch { /* Retry the original agent only, including after a lost response. */ }
+        if (attempt === 0) await new Promise(resolve => setTimeout(resolve, 1000));
       }
-      await rtmClient
-        ?.logout()
-        .catch((err) => console.error('RTM logout error:', err));
-      setRtmClient(null);
-      setAgoraData(null);
-      setShowConversation(false);
-      setEndedByTimeout(
-        agoraData?.startedAt != null &&
-          Date.now() >= agoraData.startedAt + SESSION_LIMIT_MS,
-      );
-      endSession();
-    } catch (err) {
-      console.error('Error ending voice session:', err);
-      setError(
-        'Could not end the conversation. Your session is still open. Try ending it again.',
-      );
+      setPendingStop(agent);
+      setError(stopped ? 'Call ended. Survey access cleanup is still pending.'
+        : 'You disconnected. The server could not confirm that the assistant stopped.');
     } finally {
-      stopInFlight.current = false;
       setEnding(false);
+      stopInFlight.current = false;
     }
-  }, [agoraData, rtmClient, endSession]);
+  }, []);
+
+  const handleEndConversation = useCallback(async () => {
+    if (stopInFlight.current) return;
+    setError(null);
+    // Unmount the RTC hooks immediately, even if RTM or the server is offline.
+    setShowConversation(false);
+    setRtmClient(null);
+    setAgoraData(null);
+    setEndedByTimeout(agoraData?.startedAt != null &&
+      Date.now() - agoraData.startedAt >= SESSION_LIMIT_MS);
+    endSession();
+    void rtmClient?.logout().catch(() => console.warn('RTM logout failed.'));
+    const agent = agoraData?.agentId ?? pendingStop;
+    if (agent) await finishStop(agent);
+  }, [agoraData, rtmClient, endSession, pendingStop, finishStop]);
 
   useEffect(() => {
     if (!showConversation || agoraData?.startedAt == null) return;
 
     const deadline = agoraData.startedAt + SESSION_LIMIT_MS;
-    let nextAttemptAt = deadline;
     const checkDeadline = () => {
       const now = Date.now();
       setSessionTimeRemaining(Math.max(0, Math.ceil((deadline - now) / 1000)));
-      if (now < nextAttemptAt || stopInFlight.current) return;
-      // Retry failed stops without flooding the endpoint. Wall time also
-      // catches overdue sessions when a background tab becomes active again.
-      nextAttemptAt = now + 5000;
+      if (now < deadline || stopInFlight.current) return;
       void handleEndConversation();
     };
     const timer = window.setInterval(checkDeadline, 1000);
@@ -279,8 +315,17 @@ export default function LandingPage() {
   }, [showConversation, agoraData, handleEndConversation]);
 
   return (
-    <ScenarioShell ui={ui} active={showConversation} loading={isLoading} error={error} disabled={false} onStart={handleStartConversation} endedByTimeout={endedByTimeout}
+    <ScenarioShell ui={ui} active={showConversation} loading={isLoading} error={error} disabled={ending} onStart={handleStartConversation} endedByTimeout={endedByTimeout}
+      onRetryStop={pendingStop ? handleEndConversation : undefined}
       onBuild={openBuild} buildOpen={buildOpen} onBuildOpenChange={setBuildOpen} onCloseBuildAutoFocus={restoreBuildFocus}
+      onText={() => openSurvey()}
+      business={owner ? <SurveyPanel key={owner} owner={owner}
+        rtm={agoraData?.surveySync ? rtmClient : null}
+        channel={agoraData?.surveySync ? agoraData.channel : undefined}
+        stream={agoraData?.surveySync === 'stream'}
+        speaking={agoraData?.surveySync === 'turn' && ui.activity.state === 'speaking'}
+        turn={agoraData?.surveySync ? ui.inspection.turns.at(-1)?.turnId : undefined}
+        onNew={showConversation || isLoading ? undefined : () => openSurvey(true)} /> : null}
     >
       {agentJoinError && <p role="alert">The assistant could not connect. End this session and try again.</p>}
       {error && <p className="demo-workspace-fallback" role="alert">{error}</p>}
@@ -313,28 +358,30 @@ function useScenarioUi() {
 
 type ScenarioUi = ReturnType<typeof useScenarioUi>;
 
-function ScenarioShell({ ui, active, loading, error, disabled = false, onStart, onBuild, buildOpen, onBuildOpenChange, onCloseBuildAutoFocus, children, business, endedByTimeout = false }: {
+function ScenarioShell({ ui, active, loading, error, disabled = false, onStart, onRetryStop, onBuild, buildOpen, onBuildOpenChange, onCloseBuildAutoFocus, children, business, onText, endedByTimeout = false }: {
   ui: ScenarioUi;
   active: boolean;
   loading: boolean;
   error: string | null;
   disabled?: boolean;
   onStart: () => void;
+  onRetryStop?: () => void;
   onBuild: React.MouseEventHandler<HTMLButtonElement>;
   buildOpen: boolean;
   onBuildOpenChange: (open: boolean) => void;
   onCloseBuildAutoFocus: (event: Event) => void;
   children: ReactNode;
   business?: ReactNode;
+  onText: () => void;
   endedByTimeout?: boolean;
 }) {
   const scenario = getScenarioPresentation();
   const [feedbackPlacement, setFeedbackPlacement] = useState<'pre_call' | 'header' | null>(null);
   const [inspectorOpen, setInspectorOpen] = useState(false);
-  const activity: AgentSignalSnapshot = !active && error
+  const activity: AgentSignalSnapshot = !active && error && !onRetryStop
     ? { state: 'error', micEnabled: false }
     : loading ? { state: 'connecting', micEnabled: false } : ui.activity;
-  const inspection: InspectionSnapshot = !active && error
+  const inspection: InspectionSnapshot = !active && error && !onRetryStop
     ? { ...ui.inspection, lifecycle: 'error', agentState: 'error', events: [...ui.inspection.events, { id: 'session-error', time: ui.inspection.startedAt ?? 0, kind: 'error', label: 'Session needs attention', detail: error }] }
     : ui.inspection;
   return (
@@ -351,6 +398,10 @@ function ScenarioShell({ ui, active, loading, error, disabled = false, onStart, 
         {feedbackPlacement ? <FeedbackDrawer placement={feedbackPlacement} hadSession={active || inspection.lifecycle === 'ended'} /> : null}
       </Dialog>
       <ConversationWorkspace scenario={scenario} activity={activity} inspection={inspection}>
+        {business}
+        {business && !active && inspection.lifecycle !== 'ended' &&
+          <div className="survey-start"><Button disabled={loading} onClick={onStart}>{loading ? 'Connecting…' : scenario.startLabel}</Button>
+            {error && <p role="alert">{error}</p>}</div>}
         {active ? children : inspection.lifecycle === 'ended' ? (
           <section className="demo-session demo-session-ended">
             <div className="demo-session-heading">
@@ -364,17 +415,18 @@ function ScenarioShell({ ui, active, loading, error, disabled = false, onStart, 
               </div>
             </div>
             <ConversationPanel id="last-session-transcript" name={scenario.name} messages={inspection.messages} pending={false} voiceState="ended" className="demo-conversation" />
+            {onRetryStop && <p role="alert">{error}</p>}
             <div className="demo-ended-actions">
+              {onRetryStop && <Button onClick={onRetryStop}>Retry cleanup</Button>}
               <Button variant="outline" disabled={disabled || loading} onClick={onStart}>Start again</Button>
               <Button onClick={onBuild}>Build Now</Button>
             </div>
             <PostCallFeedback />
           </section>
-        ) : (
-          <QuickstartPreCallCard scenario={scenario} isLoading={loading} disabled={disabled} error={error} onStart={onStart} onBuild={onBuild} onRequestUseCase={() => setFeedbackPlacement('pre_call')} />
+        ) : business ? null : (
+          <QuickstartPreCallCard onText={onText} scenario={scenario} isLoading={loading} disabled={disabled} error={error} onStart={onStart} onBuild={onBuild} onRequestUseCase={() => setFeedbackPlacement('pre_call')} />
         )}
       </ConversationWorkspace>
-      {business ? <section className="demo-business" aria-label={`${scenario.name} details`}>{business}</section> : null}
       <ScenarioInspector scenario={scenario} snapshot={inspection} outcome={ui.outcome} onOutcomeChange={ui.setOutcome} open={inspectorOpen} onOpenChange={setInspectorOpen} />
       <DeveloperGuide scenario={scenario} open={buildOpen} onOpenChange={onBuildOpenChange} onCloseAutoFocus={onCloseBuildAutoFocus} />
     </div>

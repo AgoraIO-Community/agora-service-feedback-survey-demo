@@ -1,0 +1,4 @@
+[
+  {"version": 0, "ratings": [2,4,3,4,3,3,5,4], "granted": 3, "declined": 6, "detail": 5, "skipped": 2},
+  {"version": 1, "ratings": [4,4,3,5,4,5,4,5,3,4], "granted": 4, "declined": 5, "detail": 7, "skipped": 1}
+]

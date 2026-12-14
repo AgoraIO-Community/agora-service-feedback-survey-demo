@@ -92,7 +92,7 @@ pnpm run doctor
 pnpm run dev
 ```
 
-[http://localhost:3000](http://localhost:3000) を開き、**Start feedback survey** を選んでマイクの使用を許可します。必要に応じて要約を依頼し、終了ボタン（**End session**）で通話を終えます。
+[http://localhost:3000](http://localhost:3000) を開き、**Start voice survey** を選んでマイクの使用を許可します。必要に応じて要約を依頼し、終了ボタン（**End session**）で通話を終えます。
 
 各セッションは10分後に自動終了します。続けるには Start again を選択してください。
 
@@ -110,14 +110,34 @@ pnpm run dev
 
 Community の公式デモは、GitHub Actions で検証に成功した後に本番へデプロイします。README やドキュメントのみの変更ではデプロイせず、`main` のアプリ、静的アセット、依存関係、ビルド設定の変更で実行します。認証情報、パスフィルター、手動デプロイは[メンテナー向けデプロイ設定（英語）](https://github.com/AgoraIO-Community/agora-service-feedback-survey-demo/blob/main/docs/npm-release.md#production-website-deployment-with-github-actions)を参照してください。本番デプロイの workflow は Community リポジトリでのみ実行します。
 
+単一インスタンスでは Node.js 24 と永続ボリュームを使い、`SURVEY_DB_PATH` で SQLite ファイルを指定します。複数インスタンスまたは一時ファイルシステムでは共有永続ストレージが必要です。`SURVEY_TOOL_ORIGIN` に同じバックエンドの公開 HTTPS オリジンを設定すると音声で記録できます。未設定でも画面から回答・送信できます。
+
+音声入力の保存直後に同期するには、サーバーに `AGORA_CUSTOMER_ID` と `AGORA_CUSTOMER_SECRET` を設定します。どちらかが未設定の場合は、音声ツールが有効な会話で各ターンの終了時に同期します。手入力には保存結果を使い、定期的なポーリングは行いません。
+
+### アンケートの比較と CSV 出力
+
+公開デモでは `SURVEY_MODE=live` を設定します。署名付き HttpOnly Cookie でブラウザーごとに 24 時間分離します。同じプロファイルではレポートを共有します。**View survey results** で 2 バージョン計 20 件のサンプルと自分の回答だけを確認し、CSV に出力できます。**Reset demo** で自分の下書きと回答を削除します。
+
+リセット前にこのブラウザーの音声通話を終了してください。読み上げが保存済みの回答と異なる場合は再確認してから送信します。通話終了時にブラウザーはすぐに切断します。サーバーの停止や後処理を確認できない場合は **Retry cleanup** を押してください。
+
+Vercel では専用の `TURSO_DATABASE_URL` と `TURSO_AUTH_TOKEN` を設定します。ローカル libSQL では両方を空にします。期限後はアクセスできず、次回の利用時にプロセスごとに最大 1 時間に 1 回削除します。`CRON_SECRET` を Bearer トークンにして `GET /api/survey/cleanup` を定期実行することもできます。
+
+#### 管理モード（既定）
+
+サーバーで `SURVEY_REPORT_TOKEN` に専用のランダムなキー（`openssl rand -hex 32` などで生成）を設定して再起動します。**Inspector → Survey reports** または `/reports` からキーを入力し、1 つまたは 2 つのバージョンを選んで **Export CSV** で集計結果を保存します。未設定の場合は無効です。Agora や回答者の認証情報は流用しないでください。
+
+送信済みの回答のみを集計し、平均には評価済みの回答だけを含めます。自由記述、文字起こし、タイムスタンプ、回答者の識別子は含みません。少人数の場合は個人の回答を推測できるため、共有前に集計範囲を確認し、閲覧を制限してください。
+
+`lib/survey-definition.json` の `version` を増やして `publishedAt` を更新し、同じデータベースで再起動します。意味が同じ質問の ID は維持します。既存の下書きは旧バージョンのままです。解決状況を変更して質問が変わった場合は、再回答またはスキップが必要です。1 回の発話に含まれる複数の変更はまとめて保存されます。
+
 <a id="how-it-works"></a>
 
 ## 使い方
 
-1. **調査を開始：**  **Start feedback survey** を選び、マイクの使用を許可します。
+1. **調査を開始：**  **Start voice survey** を選び、マイクの使用を許可します。
 2. **体験を共有：** サポートの問題にどう対応してもらったかを説明します。
 3. **詳細を説明：** 任意で評価し、良かった点と改善点を伝えます。
-4. **要約を確認：** まとめを確認し、誤解を訂正します。
+**Answer in writing** または **Start voice survey** を選択します。回答・スキップと個別の連絡許可を確認し、送信を確定すると Sandbox の受付番号が表示されます。
 
 ### アーキテクチャ
 
@@ -157,13 +177,13 @@ Next.js がブラウザー用トークンを発行し、Agora Agent の起動時
 
 ### 会話のコピーを保存できますか？
 
-はい。Inspector で **Export session evidence** を選び、現在または直前の通話を JSON でダウンロードできます。次の通話やページ更新の前にエクスポートしてください。
+Inspector から計測データを出力できます。送信後の回答と受付番号は画面で確認できます。
 
 <a id="customize"></a>
 
 ### 実際の業務に近づけるにはどうしますか？
 
-[RAG](https://docs.agora.io/en/ai/build/custom-model-integration/custom-llm)、[ツール呼び出し](https://docs.agora.io/en/ai/build/tools/custom-tools)、[MCP](https://docs.agora.io/en/ai/build/tools/mcp-tools) で独自のナレッジベースや業務サービスに接続します。 ツールを追加する際は [Agent 設定](app/api/invite-agent/route.ts)で `advancedFeatures.enable_tools` を `true` にします。
+音声での記録には `SURVEY_TOOL_ORIGIN` を設定します。質問票のバージョンは `lib/survey-definition.json` で管理します。
 
 ### 自分の用途に合わせるにはどうしますか？
 

@@ -92,7 +92,7 @@ pnpm run doctor
 pnpm run dev
 ```
 
-打开 [http://localhost:3000](http://localhost:3000)，选择 **Start feedback survey** 并允许使用麦克风。需要时可请助手总结对话，点击挂断按钮（**End session**）结束。
+打开 [http://localhost:3000](http://localhost:3000)，选择 **Start voice survey** 并允许使用麦克风。需要时可请助手总结对话，点击挂断按钮（**End session**）结束。
 
 每次会话满 10 分钟自动结束，点击 Start again 可重新开始。
 
@@ -110,14 +110,34 @@ pnpm run dev
 
 Community 官方演示站通过 GitHub Actions 在验证通过后部署生产环境。仅修改 README 或文档不会部署；`main` 上的应用、静态资源、依赖和构建配置变更会触发部署。凭据、路径过滤和手动部署详见[维护者部署说明（英文）](https://github.com/AgoraIO-Community/agora-service-feedback-survey-demo/blob/main/docs/npm-release.md#production-website-deployment-with-github-actions)。生产部署 workflow 仅在 Community 仓库运行。
 
+单实例使用 Node.js 24 和持久卷，通过 `SURVEY_DB_PATH` 指定 SQLite 文件。多实例或临时文件系统部署需要共享持久存储。将 `SURVEY_TOOL_ORIGIN` 指向同一后端的公网 HTTPS 地址即可启用语音写入。未配置时仍可用页面填写和提交。
+
+如需在语音保存后立即同步，请在服务端配置 `AGORA_CUSTOMER_ID` 和 `AGORA_CUSTOMER_SECRET`。缺少任一凭据时，已启用语音工具的会话会在每轮对话结束时同步。手动填写直接使用保存结果，页面不会定时轮询问卷。
+
+### 查看和导出问卷报表
+
+公开体验时配置 `SURVEY_MODE=live`。浏览器用签名的 HttpOnly Cookie 隔离访客，24 小时后过期。同一个浏览器配置文件共享体验数据。提交后点击 **View survey results** 即可免密查看两个版本共 20 份示例及自己的提交。CSV 采用相同范围。**Reset demo** 只清除此访客的草稿和提交。
+
+重置前请先结束该浏览器中的语音通话。如果语音核对与已保存的回答不一致，需要重新核对后才能提交。挂断时浏览器会立即退出通话。若服务端未能确认停止或清理完成，可点击 **Retry cleanup** 重试。
+
+Vercel 需配置专用库的 `TURSO_DATABASE_URL` 和 `TURSO_AUTH_TOKEN`。本地 libSQL 两项均留空。会话到期后立即禁止读取，后续访问时清理到期数据，每进程每小时最多触发一次。也可以配置 `CRON_SECRET`，用 Bearer 认证定时调用 `GET /api/survey/cleanup`。
+
+#### 自行部署的管理模式（默认）
+
+在服务端把 `SURVEY_REPORT_TOKEN` 设为独立的随机密钥（可用 `openssl rand -hex 32` 生成），重启后通过 **Inspector → Survey reports** 或 `/reports` 输入密钥。选择一个或两个版本，点击 **Export CSV** 导出汇总数据。未配置密钥时关闭报表。请勿复用 Agora 凭据或答卷访问密钥。
+
+报表只统计已提交答卷，均分只计算已评分的答卷。报表不含文字反馈、通话转写、时间戳或答卷人标识。样本较小时仍可能推断个人选择，分享前请检查样本范围并限制访问。
+
+在 `lib/survey-definition.json` 中递增 `version` 并更新 `publishedAt`，保留含义不变的问题 ID。使用同一数据库重启后即可在本地使用新版本，已有草稿沿用旧版。修改解决状态导致追问变化时，需要重新回答或明确跳过。同一轮语音中的多项修改会一起保存。
+
 <a id="how-it-works"></a>
 
 ## 使用流程
 
-1. **开始调查：** 选择 **Start feedback survey** 并允许使用麦克风。
+1. **开始调查：** 选择 **Start voice survey** 并允许使用麦克风。
 2. **分享体验：** 说明支持问题是如何被处理的。
 3. **讨论细节：** 可选择评分，说明有效之处和可改进之处。
-4. **核对摘要：** 检查助手总结并纠正误解。
+选择 **Answer in writing** 或 **Start voice survey**。核对已答和跳过的题目，单独选择是否允许回访，确认提交后可查看 Sandbox 回执。
 
 ### 架构
 
@@ -157,13 +177,13 @@ Next.js 签发浏览器 token，并在启动 Agora Agent 时提供场景指令�
 
 ### 可以保存对话副本吗？
 
-可以。在 Inspector 中选择 **Export session evidence**，将当前或最近一次通话下载为 JSON。请在开始新通话或刷新页面前导出。
+Inspector 导出会话计时数据。提交后可在页面查看答卷与 Sandbox 回执。
 
 <a id="customize"></a>
 
 ### 如何让演示更贴近真实业务？
 
-通过 [RAG](https://docs.agora.io/en/ai/build/custom-model-integration/custom-llm)、[工具调用](https://docs.agora.io/en/ai/build/tools/custom-tools)或 [MCP](https://docs.agora.io/en/ai/build/tools/mcp-tools) 连接自己的知识库和业务服务。 添加工具时，在 [Agent 配置](app/api/invite-agent/route.ts)中将 `advancedFeatures.enable_tools` 设为 `true`。
+通过 `SURVEY_TOOL_ORIGIN` 配置语音写入，在 `lib/survey-definition.json` 中维护版本化问卷。
 
 ### 如何适配自己的场景？
 

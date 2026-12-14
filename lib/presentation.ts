@@ -26,8 +26,8 @@ export const presentation: ScenarioPresentation = {
     "Agents SDK",
     "Next.js"
   ],
-  "startLabel": "Start feedback survey",
-  "boundaryShort": "Conversation only. No survey submission, saved answers, support-case updates or follow-up.",
+  "startLabel": "Start voice survey",
+  "boundaryShort": "Sandbox responses are saved for review. Submitting feedback does not schedule a callback.",
   "outcomes": [
     {
       "id": "helpful",

@@ -1,0 +1,202 @@
+'use client';
+
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { questionLabel, type SurveyState } from '@/lib/survey';
+import type { RTMClient } from 'agora-rtm';
+import { listenForSurvey, surveyOrder } from '@/lib/survey-sync';
+import { Button } from './ui/button';
+
+const storageKey = 'service-feedback-draft';
+export function surveyOwner(fresh = false) {
+  const key = (!fresh && sessionStorage.getItem(storageKey)) || crypto.randomUUID();
+  sessionStorage.setItem(storageKey, key);
+  return key;
+}
+
+export function SurveyPanel({ owner, onNew, rtm, channel, turn, speaking, stream }: {
+  owner: string;
+  onNew?: () => void;
+  rtm: RTMClient | null;
+  channel?: string;
+  turn?: number;
+  speaking?: boolean;
+  stream?: boolean;
+}) {
+  const [state, setState] = useState<SurveyState>();
+  const [edit, setEdit] = useState<{ id: string; value: string; revision: number }>();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const inflight = useRef(false);
+  const [offline, setOffline] = useState('');
+  const request = useCallback(async (body: Record<string, unknown>) => {
+    const response = await fetch('/api/survey', {
+      method: 'POST', cache: 'no-store',
+      headers: { Authorization: 'Bearer ' + owner, 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error || 'Could not update the questionnaire.');
+    return result as SurveyState;
+  }, [owner]);
+
+  const current = useRef<SurveyState | undefined>(undefined);
+  const loading = useRef(false);
+  const queued = useRef<number | undefined>(undefined);
+  const accept = useCallback((next: SurveyState) => {
+    if (current.current && surveyOrder(next) <= surveyOrder(current.current)) return;
+    current.current = next;
+    setState(next);
+  }, []);
+
+  // Collapse events received during a read or write into one catch-up request.
+  const refresh = useCallback(async function fetchLatest(order = Infinity) {
+    const last = current.current;
+    if (last?.receipt || (last && order <= surveyOrder(last))) return;
+    if (loading.current || inflight.current) {
+      queued.current = Math.max(queued.current ?? 0, order);
+      return;
+    }
+    loading.current = true;
+    try {
+      accept(await request({ action: 'open' }));
+      setOffline('');
+    } catch (cause) {
+      setOffline(cause instanceof Error ? cause.message : 'Survey storage unavailable.');
+    } finally {
+      loading.current = false;
+      const next = queued.current;
+      queued.current = undefined;
+      if (next !== undefined) void fetchLatest(next);
+    }
+  }, [request, accept]);
+
+  useEffect(() => {
+    const recover = () => { void refresh(); };
+    const visible = () => { if (!document.hidden) recover(); };
+    const unsubscribe = rtm && channel ? listenForSurvey(rtm, channel, refresh) : undefined;
+    window.addEventListener('online', recover);
+    if (channel) document.addEventListener('visibilitychange', visible);
+    // Initial open, after joining the channel, and once on hangup to catch missed updates.
+    recover();
+    return () => {
+      unsubscribe?.();
+      window.removeEventListener('online', recover);
+      document.removeEventListener('visibilitychange', visible);
+    };
+  }, [rtm, channel, refresh]);
+
+  useEffect(() => {
+    if (!stream || !channel || state?.receipt) return;
+    const controller = new AbortController();
+    async function subscribe() {
+      const response = await fetch('/api/survey/changes', {
+        headers: { Authorization: 'Bearer ' + owner }, signal: controller.signal, cache: 'no-store',
+      });
+      if (!response.ok || !response.body) return;
+      const reader = response.body.getReader();
+      while (!(await reader.read()).done) void refresh();
+    }
+    void subscribe().catch(() => {
+      if (!controller.signal.aborted) void refresh();
+    });
+    return () => controller.abort();
+  }, [stream, channel, owner, refresh, state?.receipt]);
+
+  useEffect(() => {
+    if (speaking) void refresh();
+  }, [speaking, refresh]);
+
+  useEffect(() => {
+    if (turn !== undefined) void refresh();
+  }, [turn, refresh]);
+
+  async function change(action: string, fields: Record<string, unknown> = {}) {
+    if (!state || inflight.current) return;
+    inflight.current = true;
+    setBusy(true);
+    setError('');
+    try {
+      accept(await request({ action, draft_id: state.draft_id, revision: state.revision, ...fields }));
+      setOffline('');
+      setEdit(undefined);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not save. Try again.');
+      // Reconcile a stale edit or a write whose response was lost.
+      queued.current = Infinity;
+    } finally {
+      inflight.current = false;
+      setBusy(false);
+      const next = queued.current;
+      queued.current = undefined;
+      if (next !== undefined) void refresh(next);
+    }
+  }
+  const unavailable = offline ? <p role="alert">{offline}{' '}
+    <Button size="sm" variant="outline" onClick={() => void refresh()}>Retry</Button></p> : null;
+  if (!state) return <section className="survey-card" aria-live="polite">{unavailable || 'Loading questionnaire…'}</section>;
+  const { questions } = state.definition;
+  const reviewed = Boolean(state.confirmation_id);
+  const completed = questions.filter(q => state.answers[q.id].status !== 'unanswered').length;
+  const consentLabel = { granted: 'Allowed', declined: 'Declined', unanswered: 'Not selected' }[state.followUp];
+  return (
+    <section className="survey-card" aria-label="Survey questionnaire">
+      <header className="survey-heading"><div>
+        <p className="survey-source">Sandbox · Questionnaire v{state.definition.version}</p>
+        <h2>{state.receipt ? 'Response submitted' : reviewed ? 'Review your answers' : 'Your feedback'}</h2>
+      </div><span>{completed} of {questions.length} addressed</span></header>
+      <progress aria-label="Survey progress" value={completed} max={questions.length} />
+      {state.receipt && <p className="survey-receipt" role="status">Receipt <strong>{state.receipt.recordId}</strong><br />{new Date(state.receipt.submittedAt).toLocaleString('en-US', { timeZone: 'America/New_York', timeZoneName: 'short' })}</p>}
+      {questions.map(q => {
+        const answer = state.answers[q.id];
+        const rating = q.kind === 'rating' && typeof answer.value === 'number';
+        const display = answer.status === 'skipped' ? 'Skipped' : answer.status === 'unanswered' ? 'Unanswered'
+          : rating ? answer.value + ' · ' + q.choices?.[Number(answer.value) - 1] : answer.value;
+        const editing = edit?.id === q.id && !state.receipt;
+        return <div className="survey-question" key={q.id}>
+          <div className="survey-row"><div><h3>{questionLabel(q, state)}</h3>
+            <p data-status={answer.status}>{display}</p>
+            {q.id === 'detail' && state.detailNeedsReview && <p role="status">
+              Your previous answer no longer applies. Please answer again or skip this question.
+            </p>}</div>
+            {!state.receipt && !editing && <Button size="sm" variant="outline" disabled={busy || !!edit}
+              aria-label={'Edit ' + q.id} onClick={() => setEdit({ id: q.id, value: String(answer.value ?? ''), revision: state.revision })}>
+              {answer.status === 'unanswered' ? 'Answer' : 'Edit'}
+            </Button>}</div>
+          {editing && edit && <fieldset className="survey-editor" disabled={busy}>
+            <legend className="sr-only">{questionLabel(q, state)}</legend>
+            {q.choices ? <div className="survey-options">{q.choices.map((option, index) => {
+              const value = q.kind === 'rating' ? String(index + 1) : option;
+              return <label key={option}><input type="radio" name={q.id} value={value} checked={edit.value === value}
+                onChange={() => setEdit({ ...edit, value })} />{q.kind === 'rating' ? value + ' · ' : ''}{option}</label>;
+            })}</div> : <textarea aria-label={questionLabel(q, state)} maxLength={1000} rows={3} value={edit.value}
+              onChange={e => setEdit({ ...edit, value: e.target.value })} />}
+            <div className="survey-actions">
+              <Button size="sm" disabled={!edit.value.trim() || !!offline || edit.revision !== state.revision}
+                onClick={() => change('save_survey_answer', { question_id: q.id, status: 'answered', value: edit.value, revision: edit.revision })}>Save answer</Button>
+              {q.optional && <Button size="sm" variant="outline" disabled={!!offline || edit.revision !== state.revision}
+                onClick={() => change('save_survey_answer', { question_id: q.id, status: 'skipped', value: null, revision: edit.revision })}>Skip question</Button>}
+              <Button size="sm" variant="ghost" onClick={() => setEdit(undefined)}>Cancel</Button>
+            </div>
+            {edit.revision !== state.revision && <p role="status">The draft changed. Cancel and reopen this answer to edit the latest version.</p>}
+          </fieldset>}
+        </div>;
+      })}
+      <div className="survey-question"><h3>May we contact you about this feedback?</h3>
+        <p>{consentLabel}</p>
+        {!state.receipt && <div className="survey-actions">{(['granted', 'declined'] as const).map(choice =>
+          <Button size="sm" variant={choice === state.followUp ? 'default' : 'outline'} key={choice} aria-pressed={choice === state.followUp}
+            disabled={busy || !!edit || !!offline} onClick={() => change('set_follow_up_consent', { choice })}>{choice === 'granted' ? 'Allow follow-up' : 'Decline follow-up'}</Button>)}</div>}
+      </div>
+      {error && <p role="alert">{error}</p>}{unavailable}
+      <div className="survey-actions">{state.receipt ? <>
+        <Button asChild><a href="/reports" target="_blank" rel="noopener noreferrer">View survey results</a></Button>
+        {onNew && <Button variant="outline" onClick={onNew}>Start a new response</Button>}
+      </> :
+        <Button disabled={!completed || !!edit || busy || !!offline || state.detailNeedsReview} onClick={() => reviewed
+          ? change('submit_survey_response', { confirmation_id: state.confirmation_id, confirmed: true })
+          : change('review_survey_response')}>{reviewed ? 'Confirm and submit' : 'Review response'}</Button>}</div>
+    </section>
+  );
+}
+
+export function existingSurveyOwner() { return sessionStorage.getItem(storageKey); }

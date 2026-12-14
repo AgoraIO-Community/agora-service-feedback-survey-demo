@@ -1,0 +1,31 @@
+.survey-card { width: 100%; max-width: 760px; margin: 16px auto; background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: clamp(16px, 3vw, 30px); color: var(--foreground); overflow-wrap: anywhere; }
+.survey-heading, .survey-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.survey-source, .survey-heading span, .survey-question p { color: var(--muted-foreground); font-size: 14px; }
+.survey-card h2 { font-weight: 650; font-size: 24px; }
+.survey-card h3 { font-weight: 600; }
+.survey-card progress { width: 100%; height: 6px; margin: 12px 0; appearance: none; border: 0; border-radius: 3px; background: var(--border); overflow: hidden; }
+.survey-card progress::-webkit-progress-bar { background: var(--border); }
+.survey-card progress::-webkit-progress-value { background: var(--primary); }
+.survey-card progress::-moz-progress-bar { background: var(--primary); }
+.survey-options input { accent-color: var(--primary); }
+.survey-options label:has(input:checked) { border-color: var(--primary); background: var(--accent); }
+.survey-question { border-bottom: 1px solid var(--border); padding: 14px 0; }
+.survey-question [data-status="skipped"] { color: var(--accent-foreground); }
+.survey-question [data-status="answered"] { color: var(--foreground); white-space: pre-wrap; }
+.survey-actions, .survey-options { display:flex; flex-wrap:wrap; gap:8px; margin-top:12px; }
+.survey-options label { display:flex; align-items:center; gap:8px; border:1px solid var(--border); border-radius:8px; padding:8px 12px; }
+.survey-editor textarea { width:100%; color:var(--foreground); background:var(--muted); border:1px solid var(--input); border-radius:6px; padding:8px; margin-top:8px; }
+.survey-receipt { background:var(--accent); color:var(--accent-foreground); border-radius:8px; padding:12px; }
+.survey-card [role="alert"] { color:var(--destructive); margin-top:10px; }
+.survey-start { display:flex; gap:8px; flex-wrap:wrap; margin-block:10px; }
+.demo-main-content:has(.survey-card) { align-self:start; min-width:0; }
+@media(max-width:600px) { .survey-heading { align-items:flex-start; flex-direction:column; gap:4px; } }
+
+.demo-welcome-actions { gap: 10px; flex-wrap: wrap; }
+@media(max-width:800px) {
+  .demo-workspace:has(.survey-card) .demo-sidebar { display: none; }
+  .demo-workspace:has(.survey-card) .demo-dock-host {
+    position: fixed; bottom: 8px; left: 12px; right: 12px; z-index: 5;
+  }
+  .demo-workspace:has(.survey-card) .demo-session { margin-bottom: 88px; }
+}

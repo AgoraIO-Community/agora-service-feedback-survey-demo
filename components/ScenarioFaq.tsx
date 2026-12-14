@@ -15,7 +15,7 @@ const questions = [
   },
   {
     "question": "How do I start a conversation?",
-    "answer": "Choose Start feedback survey and allow microphone access when your browser asks. Speak in English and describe what you need. You can mute the microphone or end the conversation with the voice controls."
+    "answer": "Choose Start voice survey and allow microphone access when your browser asks. Speak in English and describe what you need. You can mute the microphone or end the conversation with the voice controls."
   },
   {
     "question": "What should I say?",
@@ -31,15 +31,15 @@ const questions = [
   },
   {
     "question": "Will it submit my feedback or fix the case?",
-    "answer": "No. You can hear and correct a recap of your rating, resolution, positive aspects, concerns and suggestions. Nothing is submitted, saved or escalated, and the assistant does not troubleshoot the case or promise compensation or a callback."
+    "answer": "Your Sandbox draft is saved as you answer. Review it and confirm to submit one response and receive a receipt. Follow-up permission is separate. Submitting does not change the support case or schedule a call."
   },
   {
     "question": "Can I change what I said?",
-    "answer": "Yes. Tell the assistant which detail to correct, ask it to repeat or clarify an answer, or request a verbal recap. Details are used within the current conversation; this demo does not save business results or remember them across sessions."
+    "answer": "Yes. Edit any answer before submission. An edit clears your previous review. With voice tools connected, you can also speak a correction."
   },
   {
     "question": "What if my microphone does not work?",
-    "answer": "Check that microphone access is allowed for this page and that the correct input device is selected in your browser or system settings. Make sure the microphone is not muted, then try Start feedback survey again."
+    "answer": "Check that microphone access is allowed for this page and that the correct input device is selected in your browser or system settings. Make sure the microphone is not muted, then try Start voice survey again."
   }
 ];
 

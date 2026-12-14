@@ -43,6 +43,7 @@ export function ScenarioInspector({
   onOpenChange: (open: boolean) => void;
 }) {
   const [selected, setSelected] = useState('latest');
+  const [includeTranscript, setIncludeTranscript] = useState(false);
   const [exportError, setExportError] = useState('');
   const latest = snapshot.turns.at(-1);
   const turn =
@@ -66,7 +67,12 @@ export function ScenarioInspector({
         exportedAt: new Date().toISOString(),
         outcome: outcome || null,
         outcomeSource: outcome ? 'user-confirmed' : null,
-        ...snapshot,
+        source: 'Sandbox',
+        ...(includeTranscript ? { messages: snapshot.messages } : {}),
+        startedAt: snapshot.startedAt,
+        endedAt: snapshot.endedAt,
+        turns: snapshot.turns,
+        interruptions: snapshot.interruptions,
       };
       const url = URL.createObjectURL(
         new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }),
@@ -336,6 +342,8 @@ export function ScenarioInspector({
           </TabsContent>
         </Tabs>
         <div className="demo-inspector-footer">
+          <label className="demo-note"><input type="checkbox" checked={includeTranscript}
+            onChange={event => setIncludeTranscript(event.target.checked)} /> Include transcript in export</label>
           <Button
             variant="outline"
             onClick={exportSession}
@@ -345,7 +353,8 @@ export function ScenarioInspector({
             Export session evidence
           </Button>
           <p className="demo-note">
-            Includes transcript and timing data. No credentials are exported.
+            Timing data is included. A transcript may contain personal feedback.{' '}
+            <a className="underline" href="/reports" target="_blank" rel="noopener noreferrer">Survey reports</a>
           </p>
           {exportError ? <p role="alert">{exportError}</p> : null}
         </div>

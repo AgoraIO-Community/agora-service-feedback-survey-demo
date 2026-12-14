@@ -7,8 +7,9 @@ assert.equal(config.id, "09-customer-survey");
 assert.equal(getScenarioPresentation().id, config.id);
 for (const key of ['role', 'workflow', 'guardrails', 'greeting'] as const) assert.ok(config[key]);
 assert.match(getScenarioPrompt(), /# Goal and conversation flow/);
-assert.match(getScenarioPrompt(), /# First-version boundary/);
-assert.match(getScenarioPrompt(), /No business data lookup/);
+assert.match(getScenarioPrompt(), /# Survey capabilities/);
+assert.match(getScenarioPrompt(), /Conversation only for this voice session/);
+assert.match(getScenarioPrompt(config.id, true), /submit_survey_response only after a clear yes/);
 assert.doesNotMatch(getScenarioPrompt(), /AG-100[123]|patient-alex|AST-R3001|travelerKey|participantId/);
 console.log('Scenario conversation contract passed: ' + config.id);
 

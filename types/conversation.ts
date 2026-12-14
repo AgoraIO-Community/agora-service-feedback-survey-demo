@@ -8,10 +8,12 @@ export interface AgoraTokenData {
   uid: string;
   channel: string;
   agentId?: string;
+  surveySync?: 'rtm' | 'turn' | 'stream';
   startedAt?: number;
 }
 
 export interface ClientStartRequest {
+  surveyInvite?: { expiry: number; proof: string };
   requester_id: string;
   channel_name: string;
 }
@@ -22,6 +24,7 @@ export interface StopConversationRequest {
 
 export interface AgentResponse {
   agent_id: string;
+  surveySync?: 'rtm' | 'turn' | 'stream';
   create_ts: number;
   state: string;
 }

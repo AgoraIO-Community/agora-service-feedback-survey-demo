@@ -31,7 +31,7 @@ async function main() {
   const config = getScenarioConfig();
   assert.equal(getScenarioPresentation().id, config.id);
   assert.deepEqual(getScenarioTools(), []);
-  assert.match(getScenarioPrompt(), /conversation-only|No external tools/);
+  assert.match(getScenarioPrompt(), /Conversation only for this voice session/);
   const landing = fs.readFileSync('components/LandingPage.tsx', 'utf8');
   assert.doesNotMatch(landing, /api\/scenarios|shopping_session_id|event_session_id|followUpApi|useShopping|useFollowUps/);
 

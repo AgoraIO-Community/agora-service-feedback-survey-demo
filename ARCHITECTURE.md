@@ -2,73 +2,42 @@
 
 ## Components
 
-The browser uses Agora RTC for audio and RTM for transcript and Agent events. Next.js only signs credentials and starts/stops the managed Agent. No business session, data API, local file store or persistent application database is required. Native Node.js, Docker and a Next.js-compatible serverless deployment use the same conversation flow. Actual hosted voice acceptance remains a separate check.
+RTC carries audio and RTM carries transcript and Agent events. Both survey routes share the same versioned draft and SQLite transaction implementation.
 
 ## Session time limit
 
-LandingPage enforces a ten-minute browser session deadline from successful startup. It reuses the manual stop flow, checks wall time every second and on focus/visibility changes, and retries failed stops every five seconds. Successful stop retains the transcript and shows a timeout notice; starting again resets the deadline. Effect cleanup removes the timer/listeners. This is not a server-side usage cap: closed pages, suspended devices and network failures can delay Agent shutdown.
+LandingPage enforces a ten-minute browser session deadline from successful startup. It reuses the manual stop flow, checks wall time every second and on focus/visibility changes, and retries an unconfirmed stop once after a second. The browser disconnects immediately, retains the transcript and shows a timeout notice; starting again resets the deadline. Effect cleanup removes the timer/listeners. This is not a server-side usage cap: closed pages, suspended devices and network failures can delay Agent shutdown.
 
-The conversation header shows a small, muted countdown (10:00 left) immediately before the connection status. The last minute is highlighted, with an automatic-stop notice for screen readers. At the deadline the timer stays at 00:00 until stopping succeeds. Screen readers do not announce every tick.
+The conversation header shows a small, muted countdown (10:00 left) immediately before the connection status. The last minute is highlighted, with an automatic-stop notice for screen readers. At the deadline the call view closes. If confirmation or ticket cleanup still fails, Retry cleanup targets the original agent. Screen readers do not announce every tick.
 
 ## Start and stop
 
-The page requests an RTC/RTM token and starts the managed Agent using requester_id and channel_name. RTM is ready before the RTC conversation component mounts. End conversation stops the Agent, logs out RTM and unmounts hook-owned media. No customer, shopping, follow-up or event session participates in startup.
+The page requests an RTC/RTM token and starts the managed Agent using requester_id and channel_name. RTM is ready before the RTC conversation component mounts. End conversation unmounts hook-owned media and starts RTM logout locally. The server stops the Agent and revokes the voice ticket independently. If ticket deletion fails, it tries to expire the ticket in place. A scoped tool invite attaches the current draft.
 
-## State
+## State and ownership
 
-Scenario instructions and static public reference material are bundled with the app. Current-call transcript, activity and Inspector state live in browser memory. There is no business Map, writable result file, business API or application database.
+The browser keeps a random draft access key in tab session storage. The server stores only its hash. The draft keeps the published questionnaire version and the user's answers, including explicit skips and a separate follow-up permission. The page loads once and uses the response to each manual write. Successful voice writes publish only a revision and stage on the bound RTM channel. The browser fetches its own authorized snapshot when a newer notice arrives, including review and submission at the same revision. It also reconciles on voice join, reconnect, return to the foreground and hangup. Without server publishing credentials, tool-enabled calls refresh on completed turns. There is no periodic survey read, and a receipt stops background synchronisation. Reloading the tab resumes the draft or its receipt.
 
-## Ownership and invariants
+The invite handler checks the draft owner, fresh server-issued channel and RTC identity before attaching tools. Hosted tool requests use a separate ten-minute capability bound to that draft. Both survey endpoints validate writes in the same SQLite transaction. Every edit advances the revision and invalidates its review. A contradictory voice review also revokes prior confirmation in the same transaction before the API returns 409. The stored answers stay unchanged. A confirmed revision can create one response per draft. Retries read the original receipt.
 
-LandingPage owns bootstrap and RTM. ConversationComponent owns RTC/toolkit subscriptions and uses the StrictMode guard. Preserve local-user UID normalization and interrupted turns. Token, invite and stop routes own privileged operations. lib/agent-tools.ts always returns an empty list.
+## Edits and reports
+
+The hosted Agent sends all explicit changes in one `save_survey_turn` call. Its schema comes from the pinned questionnaire. The store validates the whole turn against one revision and processes resolution before detail. A changed detail prompt invalidates the old answer until the caller answers again or explicitly skips. Voice review checks the proposed rating, choices, text answer statuses and contact decision against the stored draft before issuing confirmation.
+
+In managed mode the operator page at `/reports` requests a fresh snapshot with a dedicated server key, `SURVEY_REPORT_TOKEN`. Without it the route is disabled. The API returns questionnaire metadata and aggregate counts only. Published versions with no submissions remain visible, as do retired versions with responses. The client compares stable question IDs and generates a CSV for the selected versions. Version totals repeat per question. Protect small cohorts from disclosure.
 
 ## Deployment
 
-The browser uses Agora RTC for audio and RTM for transcript and Agent events. Next.js only signs credentials and starts/stops the managed Agent. No business session, data API, local file store or persistent application database is required. Native Node.js, Docker and a Next.js-compatible serverless deployment use the same conversation flow. Actual hosted voice acceptance remains a separate check.
-
-Supply NEXT_PUBLIC_AGORA_APP_ID at build and runtime and keep NEXT_AGORA_APP_CERTIFICATE server-only. No persistent volume is required. Synthetic verification does not prove real speech or hosted reachability.
+Run the single-instance SQLite Sandbox on a writable persistent volume. Configure `SURVEY_DB_PATH` and set `SURVEY_TOOL_ORIGIN` to this backend's public HTTPS origin for hosted voice writes. Ephemeral and multi-instance deployments require shared durable storage. Without a tool origin, the voice session provides conversational guidance and the user can fill out the form.
 
 ## Usage FAQ ownership
 
 `components/ScenarioFaq.tsx` owns static usage answers; `styles/faq.css` owns disclosure styling, scrolling and transitions. Its header trigger and content share a Radix Dialog root in `LandingPage`. Dialog handles focus trapping, Escape/backdrop dismissal and returning focus to the trigger. FAQ has no session or business API calls.
 
 
-## Phase-one conversation update — 2026-11-08
-
-Share what worked, explain specific concerns and suggest improvements in a short, adaptive interview. This first version is conversation-only. No business data lookup, external tools, database, record writes, saved results, or cross-session business history are available. Keep details in the current conversation. Do not claim a real registration, reminder, survey submission, callback, payment or saved result. Do not request secrets or unnecessary personal identifiers.
-
-See [current capabilities](README.md#what-you-can-do), the [conversation contract](ARCHITECTURE.md#conversation-behavior) and [verification guidance](AGENTS.md#verification-and-maintenance). Tools remain disabled, and no persistent business operations are provided.
-
 ## Conversation behavior
 
-### Conversation flow
-
-Ask permission for a short feedback conversation and explain once that the feedback is not submitted or saved here. If the caller has already agreed or shared their experience, acknowledge it and ask only for the next missing answer.
-
-Establish whether the issue was resolved, partly resolved or unresolved in the caller's own words. If they have no experience to discuss, let them choose a clearly hypothetical example or decline; do not create a fictional service history for them.
-
-Ask for a one-to-five satisfaction rating. If a rating is outside the scale, given as a range or on a ten-point scale, clarify once without clamping, converting or selecting a score for the caller. Accept a correction or a decision to skip. A numerical rating is not permission to invent sentiment or causes; branch on what the caller actually says, and ask a neutral reason question when only a number is known.
-
-For stated satisfaction, ask what specifically worked well, then ask whether anything could still be improved even if the rating is five. If useful, ask one concrete follow-up about the aspect they praised, such as which explanation was clear. Do not imply that satisfaction means there is no improvement to suggest.
-
-For stated dissatisfaction or an unresolved issue, first acknowledge the specific concern in neutral words. Ask one question that builds on the caller's answer instead of repeating a generic reason question. For waiting, ask which stage involved waiting or how it affected them; for repeated contacts, ask what they had to repeat; for unclear communication, ask which part was unclear; for an unresolved outcome, ask what remains unresolved. Follow their answer with at most one further relevant question about impact or what a better experience would look like. Do not assume duration, number of contacts, blame or a desired remedy.
-
-For mixed feedback, preserve both the positive aspect and the unmet need. Clarify their priority if needed without changing the rating. Neutral or skipped ratings can still have a useful reason and improvement discussion. Ask one question per turn. Limit optional detail follow-ups to two in total, skip facts already supplied and stop probing on refusal, fatigue or early exit. Invite an optional improvement suggestion unless already supplied or declined; do not force an answer such as nothing to improve.
-
-Read back a faithful recap when requested or before a natural close: resolution, confirmed rating if supplied, positive aspects, specific concerns and impact, optional improvement and skipped items. Include only what the caller actually said and invite a correction. Do not turn the interview into troubleshooting, offer compensation, promise that the case will be fixed or claim the recap was submitted, saved or escalated.
-
-### Capability boundary
-
-No support case, survey database or submission tool is connected. Do not invent answers, infer sentiment, infer permission to contact, infer a rating from tone, convert scales without agreement or create completed/abandoned records. Do not collect contact details, save or share feedback, troubleshoot or change the original support case, promise a callback or claim an escalation was sent. Keep hypothetical examples distinct from the caller's own experience.
-
-### Source ownership
-
-- `lib/agent-config.ts`: role, greeting, workflow and guardrails.
-- `lib/prompt-context.ts`: short-turn rules and U.S. local date/DST context.
-- `lib/scenario-knowledge.ts`: teaching material or configured fictional reference.
-- `lib/presentation.ts` and `components/ScenarioFaq.tsx`: matching entry and FAQ.
-
-No reference generation performs a business lookup or saves state. Fictional addresses are demonstration text, not real navigation destinations.
+The Sandbox questionnaire pins each draft to a published version. The browser and scoped voice tools save individual answers, skips and a separate follow-up choice. Review and confirm the current revision to create one immutable response and receipt. No callback is scheduled.
 
 ## Token lifetime compatibility
 
@@ -79,3 +48,9 @@ The Agent start/stop routes explicitly mint tokens with `ConvoAITokenBuilder.bui
 ## Lint dependency security compatibility
 
 The registry audit reports GHSA-g3hv-75wg-m249 in minimatch 10.2.6, including the latest typescript-estree 8.72.2 dependency range. A parent-scoped pnpm override selects minimatch 11.0.1 only for `@typescript-eslint/typescript-estree>minimatch`; it does not replace unrelated consumers. Node.js 24 satisfies its runtime requirement, and the caller uses the retained CommonJS `minimatch` function with `dot: true`. Recheck and remove this compatibility override when the upstream dependency range includes a patched version. Run the complete verification suite and an official-registry audit after lockfile updates.
+
+## Live demo storage and voice updates
+
+Use `SURVEY_MODE=live` for signed 24-hour browser scopes with isolated reports, sample aggregates, CSV and per-visitor reset. The default managed mode requires a report key. Set both `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN` for a dedicated hosted database. Otherwise use local libSQL outside Vercel. Expiry checks apply immediately. Cleanup runs on access and can also run via `GET /api/survey/cleanup` with a `CRON_SECRET` bearer token.
+
+A new voice call replaces the previous ticket for its draft. Reviews and submissions use the revision and review recorded on the ticket. RTM notifications carry no answers. Local single-process deployments without RTM publishing use a draft-scoped change stream. Completed turns and reconnection reconcile state without periodic reads.

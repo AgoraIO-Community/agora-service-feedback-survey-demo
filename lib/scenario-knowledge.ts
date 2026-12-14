@@ -32,7 +32,7 @@ export const SCENARIO_KNOWLEDGE = {
     "Optional improvement suggestion",
     "Items the caller skipped"
   ],
-  "followUpBoundary": "Asking to be contacted can be acknowledged in the verbal recap, but no contact request is saved or scheduled.",
+  "followUpBoundary": "Capture follow-up permission only as a separate explicit choice. No callback is scheduled.",
   "followUpGuide": {
     "waiting": "Which part involved the wait?",
     "repeatedContacts": "What did you need to explain again?",

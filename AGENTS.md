@@ -28,7 +28,9 @@ Use English for repository content, including documentation, code comments, UI c
 
 Share what worked, explain specific concerns and suggest improvements in a short, adaptive interview.
 
-This first version is conversation-only. No business data lookup, external tools, database, record writes, saved results, or cross-session business history are available. Keep details in the current conversation. Do not claim a real registration, reminder, survey submission, callback, payment or saved result. Do not request secrets or unnecessary personal identifiers.
+The Sandbox questionnaire pins each draft to a published version. The browser and scoped voice tools save individual answers, skips and a separate follow-up choice. Review and confirm the current revision to create one immutable response and receipt. No callback is scheduled.
+
+Verify atomic voice changes, corrections that change a dependent question, and mismatched voice reviews with the SQLite contract tests. Keep operator reports separate from respondent credentials and exports free of raw responses.
 
 ## Start here
 
@@ -44,7 +46,7 @@ Use Node.js 24 from .nvmrc and pnpm 9.15.9. Install with pnpm install --frozen-l
 - Remap the toolkit local uid=0 sentinel; keep interrupted turns. Preserve deliberate transcript history reading and restore following across hide/show only when it was previously active.
 - lib/agent-config.ts owns instructions and greeting; lib/prompt-context.ts owns concise conversation rules and business-local date/calendar context where present. lib/runtime-profile.ts owns non-secret provider defaults.
 - lib/scenario-knowledge.ts supplies static public prompt reference; it is not a live customer, stock or booking service.
-- Keep startup independent of business state. No business tools, saved results or persistent customer/learner history are available. Business API routes are not provided.
+- Preserve the voice-only fallback when SURVEY_TOOL_ORIGIN is absent. Browser and hosted writes must share scoped draft access and revision checks.
 - NEXT_PUBLIC_AGORA_APP_ID is public and required at build/runtime. Keep NEXT_AGORA_APP_CERTIFICATE and optional vendor keys server-only. Never log, commit or screenshot credentials.
 - Sample token/start/stop endpoints are not production login or abuse controls. Provider retention is external to this source. Keep missing measurements unknown and Inspector outcomes manual.
 - Keep Inspector, Build, adopted UIkit source, source licenses and Docker support.
@@ -53,7 +55,7 @@ Use Node.js 24 from .nvmrc and pnpm 9.15.9. Install with pnpm install --frozen-l
 
 Keep `lib/agent-config.ts` as the prompt entry point. Use `lib/scenario-knowledge.ts` for public scenario material and `lib/prompt-context.ts` for concise conversation rules and business-local date/calendar context. Keep the source classification visible in the prompt: configured fictional business facts and static public references are not live customer records.
 
-Answer supported questions and continue useful advice after identifying one unavailable action. Preserve one-question turns, corrected details, honest uncertainty and the conversation-only boundary. Do not reactivate retired business fixtures or tools while changing a prompt. Keep README and architecture aligned with behavior changes; run `pnpm run verify` and report real-model/voice acceptance separately.
+Answer supported questions and continue useful advice after identifying one unavailable action. Preserve one-question turns, corrected details, honest uncertainty and the distinction between a draft and a submitted response. Preserve explicit submission and follow-up consent. Keep README and architecture aligned with behavior changes; run `pnpm run verify` and report real-model/voice acceptance separately.
 
 ## Public presentation ownership
 
@@ -95,14 +97,8 @@ Local implementation does not authorize a commit. A commit does not authorize a 
 
 ## Usage FAQ contract
 
-Keep FAQ in the upper-right header beside Inspector. Place Build Now beside the start action, in the active voice dock and beside Start again after the session. `components/ScenarioFaq.tsx` and `styles/faq.css` follow the Voice Shopping drawer pattern: closed on entry, right-side on desktop, full-width on mobile, internally scrollable, and keyboard accessible. Opening FAQ must not start a session or request microphone access. Keep answers consistent with this scenario’s conversation-only scope. Preserve the coach Phrasebook where present.
+Keep FAQ in the upper-right header beside Inspector. Place Build Now beside the start action, in the active voice dock and beside Start again after the session. `components/ScenarioFaq.tsx` and `styles/faq.css` follow the Voice Shopping drawer pattern: closed on entry, right-side on desktop, full-width on mobile, internally scrollable, and keyboard accessible. Opening FAQ must not start a session or request microphone access. Keep answers consistent with this scenario’s Sandbox scope. Preserve the coach Phrasebook where present.
 
-
-## Phase-one conversation update — 2026-11-08
-
-Share what worked, explain specific concerns and suggest improvements in a short, adaptive interview. This first version is conversation-only. No business data lookup, external tools, database, record writes, saved results, or cross-session business history are available. Keep details in the current conversation. Do not claim a real registration, reminder, survey submission, callback, payment or saved result. Do not request secrets or unnecessary personal identifiers.
-
-See [current capabilities](README.md#what-you-can-do), the [conversation contract](ARCHITECTURE.md#conversation-behavior) and [verification guidance](AGENTS.md#verification-and-maintenance). Tools remain disabled, and no persistent business operations are provided.
 
 ## Typography
 
@@ -117,3 +113,21 @@ The header countdown sits immediately before connection status in 12px muted tex
 ## npm scaffold releases
 
 The application remains private. In the upstream Community repository, `pnpm run npm:build` creates the separate public creator package and `pnpm run npm:test` tests the installed tarball offline. Generated projects omit `scripts/npm/`, those two npm scripts, the npm release workflow, the official production deployment workflow and maintainer-only release documentation. They retain application verification, general CI and Docker verification. See the upstream [release setup](https://github.com/AgoraIO-Community/agora-service-feedback-survey-demo/blob/main/docs/npm-release.md) for publishing and official website deployment. The official deployment workflow filters main updates by runtime/build paths and calls CI before publishing; README-only updates do not deploy. Keep native Vercel Git deployment disconnected for the official site. Do not publish or change remote configuration without separate authorization.
+
+<!-- BEGIN:nextjs-agent-rules -->
+
+## This is NOT the Next.js you know
+
+This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.
+
+This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
+
+<!-- END:nextjs-agent-rules -->
+
+## Live demo storage and voice updates
+
+Use `SURVEY_MODE=live` for signed 24-hour browser scopes with isolated reports, sample aggregates, CSV and per-visitor reset. The default managed mode requires a report key. Set both `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN` for a dedicated hosted database. Otherwise use local libSQL outside Vercel. Expiry checks apply immediately. Cleanup runs on access and can also run via `GET /api/survey/cleanup` with a `CRON_SECRET` bearer token.
+
+Test conflicting readback after a successful review, hangup with failed storage and reset during a call. Only the visitor with an active call should be blocked from resetting.
+
+A new voice call replaces the previous ticket for its draft. Reviews and submissions use the revision and review recorded on the ticket. RTM notifications carry no answers. Local single-process deployments without RTM publishing use a draft-scoped change stream. Completed turns and reconnection reconcile state without periodic reads.

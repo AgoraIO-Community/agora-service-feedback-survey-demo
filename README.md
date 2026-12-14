@@ -86,7 +86,7 @@ pnpm run doctor
 pnpm run dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000), choose **Start feedback survey**, and allow microphone access. Ask the assistant to summarize the conversation if needed, then click the hang-up button (**End session**).
+Open [http://localhost:3000](http://localhost:3000), choose **Start voice survey**, and allow microphone access. Ask the assistant to summarize the conversation if needed, then click the hang-up button (**End session**).
 
 Each session ends automatically after 10 minutes; choose Start again to continue.
 
@@ -102,12 +102,32 @@ Each session ends automatically after 10 minutes; choose Start again to continue
 
 The maintained Community demo uses GitHub Actions for production deployment after verification. README/documentation-only updates do not deploy; application, asset, dependency and build configuration changes on `main` do. See [maintainer deployment setup](https://github.com/AgoraIO-Community/agora-service-feedback-survey-demo/blob/main/docs/npm-release.md#production-website-deployment-with-github-actions) for credentials, path filters and manual deployment. The production workflow runs only in the Community repository.
 
+Use Node.js 24 and a persistent volume for the single-instance Sandbox database. Set `SURVEY_DB_PATH` to its SQLite file. Ephemeral or multi-instance deployments require shared durable storage. Set `SURVEY_TOOL_ORIGIN` to the public HTTPS origin serving the same backend for voice writes. Without it, use the on-screen form to save feedback.
+
+For immediate voice updates, set server-only `AGORA_CUSTOMER_ID` and `AGORA_CUSTOMER_SECRET`. Without both credentials, tool-enabled sessions refresh the questionnaire when a voice turn finishes. Manual edits use the save response. No periodic polling is needed.
+
+### Compare and export survey reports
+
+For a public demo set `SURVEY_MODE=live`. A signed HttpOnly cookie scopes this browser for 24 hours. **View survey results** shows 20 sample submissions across two versions plus this visitor’s submissions. CSV uses the same scope. **Reset demo** clears this visitor’s submissions and drafts. Browsers sharing one profile also share the report.
+
+End any voice session in this browser before resetting. If voice review conflicts with saved answers, review again before submitting. Hanging up disconnects the browser immediately. Use **Retry cleanup** if the server cannot confirm completion.
+
+Vercel requires a dedicated database with `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN`. Leave both unset for local libSQL. Expired sessions stop being readable immediately. Expired data is deleted on subsequent use at most once per hour per process, or by calling `GET /api/survey/cleanup` with a server-only `CRON_SECRET` as bearer token.
+
+#### Managed deployments (default)
+
+Set `SURVEY_REPORT_TOKEN` to a private random key on the server (for example, generate one with `openssl rand -hex 32`). Restart the server. Open **Inspector → Survey reports** or `/reports`, enter the key and select one or two versions. **Export CSV** downloads the displayed aggregates. Reports are disabled without the key. Keep it separate from Agora and respondent credentials.
+
+Only submissions count. Ratings exclude skips and missing answers. Reports omit written comments, transcripts, timestamps and respondent identifiers. Small groups can still reveal individual choices. Keep reports private and review the selected groups before sharing.
+
+To publish a revision locally, increment `version` and update `publishedAt` in `lib/survey-definition.json`, then restart with the same database. Preserve question IDs when the meaning stays the same. Existing drafts retain their version. Changing the resolution can change the detail question, which then needs a new answer or an explicit skip. Voice edits from a single turn save together.
+
 ## How It Works
 
-1. **Start the survey:** Choose **Start feedback survey** and allow microphone access.
+1. **Start the survey:** Choose **Start voice survey** and allow microphone access.
 2. **Share your experience:** Describe how your support issue was handled.
 3. **Discuss the details:** Give an optional rating and explain what worked or could improve.
-4. **Check the recap:** Review the assistant’s summary and correct anything it misunderstood.
+4. **Review and submit:** Review your answers, skips and separate follow-up choice, then confirm submission to receive a Sandbox receipt.
 
 ### Architecture
 
@@ -145,13 +165,13 @@ Check browser microphone permission, the selected input device, and your Agora A
 
 ### Can I save a copy of the conversation?
 
-Yes. Open Inspector and select **Export session evidence** to download the current or latest call as JSON. Export it before starting another call or refreshing the page.
+Inspector exports timing evidence. The Sandbox receipt and the on-screen response summary are available after submission.
 
 <a id="customize"></a>
 
 ### How do I make this demo more realistic?
 
-Connect your own knowledge base and business services using [RAG](https://docs.agora.io/en/ai/build/custom-model-integration/custom-llm), [tool calling](https://docs.agora.io/en/ai/build/tools/custom-tools), or [MCP](https://docs.agora.io/en/ai/build/tools/mcp-tools). When adding tools, set `advancedFeatures.enable_tools` to `true` in [Agent setup](app/api/invite-agent/route.ts).
+Configure `SURVEY_TOOL_ORIGIN` for scoped voice writes and adapt the versioned questionnaire in `lib/survey-definition.json`.
 
 ### How do I adapt this demo to my own use case?
 

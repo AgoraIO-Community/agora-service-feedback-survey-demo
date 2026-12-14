@@ -1,0 +1,12 @@
+{
+  "id": "service-feedback",
+  "version": 1,
+  "publishedAt": "2026-12-10T00:00:00Z",
+  "questions": [
+    { "id": "resolution", "label": "Was your issue resolved?", "kind": "choice", "optional": true, "choices": ["Resolved", "Partly resolved", "Unresolved"] },
+    { "id": "rating", "label": "How satisfied were you with the service?", "kind": "rating", "optional": true, "choices": ["Very dissatisfied", "Dissatisfied", "Neither satisfied nor dissatisfied", "Satisfied", "Very satisfied"] },
+    { "id": "detail", "label": "What worked well or caused concern?", "kind": "text", "optional": true },
+    { "id": "improvement", "label": "What could we improve?", "kind": "text", "optional": true }
+  ],
+  "detailBranches": { "Resolved": "What helped resolve your issue?", "Partly resolved": "What helped, and what still needs attention?", "Unresolved": "What still needs attention?" }
+}

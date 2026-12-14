@@ -1,3 +1,4 @@
+import '../styles/survey.css';
 import type { Metadata, Viewport } from 'next';
 import './globals.css';
 import { getScenarioPresentation } from '@/lib/presentation';

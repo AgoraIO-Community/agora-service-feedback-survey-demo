@@ -1,3 +1,5 @@
+import { liveDemo } from '@/lib/survey-visitor';
+import { endVoice } from '@/lib/survey-store';
 import { NextResponse } from 'next/server';
 import { AgoraClient, Area } from 'agora-agents';
 import { ConvoAITokenBuilder } from 'agora-token';
@@ -54,27 +56,20 @@ export async function POST(request: Request) {
         TOKEN_LIFETIME_SECONDS, TOKEN_LIFETIME_SECONDS,
       ),
     });
-    try {
-      await client.stopAgent(agent_id);
-    } catch (error) {
-      if (isAgentAlreadyStoppingOrStopped(error)) {
-        // Treat stop as idempotent: agent is already exiting (or gone).
-        return NextResponse.json({ success: true, state: 'already-stopping' });
-      }
-      throw error;
+    // Start both operations independently. A failed ticket cleanup must never
+    // prevent sending the stop request, and a failed stop must not skip revocation.
+    const [stop, revoke] = await Promise.allSettled([
+      client.stopAgent(agent_id),
+      process.env.SURVEY_TOOL_ORIGIN || liveDemo() ? endVoice(agent_id) : Promise.resolve(),
+    ]);
+    const cleanupPending = revoke.status === 'rejected';
+    if (cleanupPending) console.warn('Survey ticket revocation pending. Retry the stop request.');
+    if (stop.status === 'rejected') {
+      if (!isAgentAlreadyStoppingOrStopped(stop.reason)) throw stop.reason;
+      return NextResponse.json({ success: true, state: 'already-stopping', cleanupPending });
     }
-
-    return NextResponse.json({ success: true });
-  } catch (error) {
-    console.error('Error stopping conversation:', error);
-    return NextResponse.json(
-      {
-        error:
-          error instanceof Error
-            ? error.message
-            : 'Failed to stop conversation',
-      },
-      { status: 500 },
-    );
+    return NextResponse.json({ success: true, cleanupPending });
+  } catch {
+    return NextResponse.json({ error: 'Failed to stop conversation' }, { status: 500 });
   }
 }

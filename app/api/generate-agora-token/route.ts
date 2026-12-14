@@ -4,6 +4,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { RtcTokenBuilder, RtcRole } from 'agora-token';
 import { TOKEN_LIFETIME_SECONDS } from '@/lib/agora';
 
+import { surveyBinding } from '@/lib/survey-binding';
+
 async function generateChannelName(): Promise<string> {
   const now = Math.floor(Date.now() / 1000);
   const recorded = await readFile('.agora-demo-install-time', 'utf8').catch(() => '');
@@ -49,7 +51,13 @@ export async function GET(request: NextRequest) {
     );
     // console.log('Token generated successfully (RTC + RTM)');
 
+    const owner = request.headers.get('authorization')?.replace(/^Bearer /, '');
+    const expiry = Date.now() + 60_000;
+    const surveyInvite = owner && !searchParams.has('channel') && !searchParams.has('uid')
+      ? { expiry, proof: surveyBinding(owner, channelName, String(uid), expiry) }
+      : undefined;
     return NextResponse.json({
+      surveyInvite,
       token,
       uid: uid.toString(),
       channel: channelName,

@@ -28,9 +28,11 @@ export function questionRows(versions: VersionReport[]) {
   const ids = new Set(versions.flatMap(v => v.questions.map(q => q.id)));
   return Array.from(ids, id => {
     const cells = versions.map(v => v.questions.find(q => q.id === id));
-    const [left, right] = cells;
-    const change = versions.length < 2 ? '' : !left ? 'Added' : !right ? 'Removed'
-      : signature(left) !== signature(right) ? 'Changed' : '';
+    // A new question stays "Added" when the current version is shown first.
+    const [earlier, later] = versions.length > 1 && versions[0].version > versions[1].version
+      ? [cells[1], cells[0]] : cells;
+    const change = versions.length < 2 ? '' : !earlier ? 'Added' : !later ? 'Removed'
+      : signature(earlier) !== signature(later) ? 'Changed' : '';
     return { id, cells, change };
   });
 }

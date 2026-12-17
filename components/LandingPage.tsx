@@ -7,7 +7,7 @@ import { EMPTY_INSPECTION, type InspectionSnapshot } from '@/lib/inspection';
 import type { AgentSignalSnapshot } from '@/lib/agent-signal';
 import { getScenarioPresentation } from '@/lib/presentation';
 import { FeedbackDrawer, PostCallFeedback } from './DemoFeedback';
-import { SurveyPanel, existingSurveyOwner, surveyOwner } from './SurveyPanel';
+import { SurveyPanel, clearSurveyOwner, existingSurveyOwner, surveyOwner, type SurveyStage } from './SurveyPanel';
 import { ScenarioIdentity } from './ScenarioIdentity';
 import { Dialog } from './ui/dialog';
 import { ScenarioFaq } from './ScenarioFaq';
@@ -76,23 +76,34 @@ export default function LandingPage() {
   const [showConversation, setShowConversation] = useState(false);
   const [owner, setOwner] = useState('');
   const [initialRating, setInitialRating] = useState<number>();
+  const [surveyStage, setSurveyStage] = useState<SurveyStage>();
+  const [error, setError] = useState<string | null>(null);
+  const [endedByTimeout, setEndedByTimeout] = useState(false);
+  const ui = useScenarioUi();
+  const resetSession = ui.reset;
+  const startOver = useCallback(() => {
+    clearSurveyOwner();
+    setOwner('');
+    setSurveyStage(undefined);
+    setInitialRating(undefined);
+    setError(null);
+    setEndedByTimeout(false);
+    resetSession();
+    window.scrollTo(0, 0);
+  }, [resetSession]);
   useEffect(() => {
     setOwner(existingSurveyOwner() ?? '');
     if (typeof BroadcastChannel === 'undefined') return;
     const resets = new BroadcastChannel('survey-reset');
-    resets.onmessage = () => {
-      sessionStorage.removeItem('service-feedback-draft');
-      setOwner('');
-    };
+    resets.onmessage = startOver;
     return () => resets.close();
-  }, []);
-  const openSurvey = (fresh = false, rating?: number) => {
-    const key = surveyOwner(fresh);
+  }, [startOver]);
+  const openSurvey = (rating?: number) => {
+    const key = surveyOwner();
     setInitialRating(rating);
     setOwner(key);
     return key;
   };
-  const ui = useScenarioUi();
   const [buildOpen, setBuildOpen] = useState(false);
   const buildTrigger = useRef<HTMLButtonElement>(null);
 
@@ -108,7 +119,6 @@ export default function LandingPage() {
     }
   };
   const endSession = ui.end;
-  const [endedByTimeout, setEndedByTimeout] = useState(false);
   const [sessionTimeRemaining, setSessionTimeRemaining] = useState(SESSION_LIMIT_MS / 1000);
   const [ending, setEnding] = useState(false);
   const stopInFlight = useRef(false);
@@ -121,7 +131,6 @@ export default function LandingPage() {
     import('agora-rtm').catch(() => {});
   }, []);
   const [isLoading, setIsLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const [agoraData, setAgoraData] = useState<AgoraTokenData | null>(null);
   const [rtmClient, setRtmClient] = useState<RTMClient | null>(null);
   const [agentJoinError, setAgentJoinError] = useState(false);
@@ -329,14 +338,14 @@ export default function LandingPage() {
     <ScenarioShell ui={ui} active={showConversation} loading={isLoading} error={error} disabled={ending} onStart={handleStartConversation} endedByTimeout={endedByTimeout}
       onRetryStop={pendingStop ? handleEndConversation : undefined}
       onBuild={openBuild} buildOpen={buildOpen} onBuildOpenChange={setBuildOpen} onCloseBuildAutoFocus={restoreBuildFocus}
-      onText={rating => openSurvey(false, rating)}
+      onText={openSurvey} onNew={startOver} surveyStage={surveyStage}
       business={owner ? <SurveyPanel key={owner} owner={owner} initialRating={initialRating}
         rtm={agoraData?.surveySync ? rtmClient : null}
         channel={agoraData?.surveySync ? agoraData.channel : undefined}
         stream={agoraData?.surveySync === 'stream'}
         speaking={agoraData?.surveySync === 'turn' && ui.activity.state === 'speaking'}
         turn={agoraData?.surveySync ? ui.inspection.turns.at(-1)?.turnId : undefined}
-        onNew={showConversation || isLoading ? undefined : () => openSurvey(true)} /> : null}
+        active={showConversation} onStage={setSurveyStage} /> : null}
     >
       {agentJoinError && <p role="alert">The assistant could not connect. End this session and try again.</p>}
       {error && <p className="demo-workspace-fallback" role="alert">{error}</p>}
@@ -364,12 +373,17 @@ function useScenarioUi() {
     setActivity({ state: 'ended', micEnabled: false });
     setInspection(previous => ({ ...previous, lifecycle: 'ended', endedAt: Date.now(), agentState: 'ended', microphoneState: null, transport: 'DISCONNECTED' }));
   }, []);
-  return { activity, setActivity, inspection, setInspection, outcome, setOutcome, start, end };
+  const reset = useCallback(() => {
+    setActivity({ state: 'idle', micEnabled: false });
+    setInspection(EMPTY_INSPECTION);
+    setOutcome('');
+  }, []);
+  return { activity, setActivity, inspection, setInspection, outcome, setOutcome, start, end, reset };
 }
 
 type ScenarioUi = ReturnType<typeof useScenarioUi>;
 
-function ScenarioShell({ ui, active, loading, error, disabled = false, onStart, onRetryStop, onBuild, buildOpen, onBuildOpenChange, onCloseBuildAutoFocus, children, business, onText, endedByTimeout = false }: {
+function ScenarioShell({ ui, active, loading, error, disabled = false, onStart, onRetryStop, onBuild, buildOpen, onBuildOpenChange, onCloseBuildAutoFocus, children, business, onText, onNew, surveyStage, endedByTimeout = false }: {
   ui: ScenarioUi;
   active: boolean;
   loading: boolean;
@@ -384,11 +398,14 @@ function ScenarioShell({ ui, active, loading, error, disabled = false, onStart, 
   children: ReactNode;
   business?: ReactNode;
   onText: (rating?: number) => void;
+  onNew: () => void;
+  surveyStage?: SurveyStage;
   endedByTimeout?: boolean;
 }) {
   const scenario = getScenarioPresentation();
   const [feedbackPlacement, setFeedbackPlacement] = useState<'pre_call' | 'header' | null>(null);
   const [inspectorOpen, setInspectorOpen] = useState(false);
+  const submitted = surveyStage === 'submitted';
   const activity: AgentSignalSnapshot = !active && error && !onRetryStop
     ? { state: 'error', micEnabled: false }
     : loading ? { state: 'connecting', micEnabled: false } : ui.activity;
@@ -410,10 +427,10 @@ function ScenarioShell({ ui, active, loading, error, disabled = false, onStart, 
       </Dialog>
       <ConversationWorkspace scenario={scenario} activity={activity} inspection={inspection}>
         {business}
-        {business && !active && inspection.lifecycle !== 'ended' &&
+        {business && !active && !submitted && inspection.lifecycle !== 'ended' &&
           <div className="survey-start">
             <Image src="/survey-guide.webp" alt="" width={224} height={224} />
-            <Button disabled={loading || disabled} aria-busy={loading} onClick={onStart}>
+            <Button disabled={!surveyStage || loading || disabled} aria-busy={loading} onClick={onStart}>
               <AudioLines />{loading ? 'Connecting…' : scenario.startLabel}
             </Button>
             <PreCallBuildButton onBuild={onBuild} />
@@ -426,20 +443,25 @@ function ScenarioShell({ ui, active, loading, error, disabled = false, onStart, 
                 <h2>Session ended.</h2>
                 {endedByTimeout && (
                   <p className="demo-note" role="status">
-                    Your 10-minute session has ended. Start again to continue.
+                    Your 10-minute session has ended.{!submitted && ' Start again to continue.'}
                   </p>
                 )}
               </div>
             </div>
-            <ConversationPanel id="last-session-transcript" name={scenario.name} messages={inspection.messages} pending={false} voiceState="ended" className="demo-conversation" />
             {onRetryStop && <p role="alert">{error}</p>}
             <div className="demo-ended-actions">
               {onRetryStop && <Button onClick={onRetryStop}>Retry cleanup</Button>}
-              <Button variant="outline" disabled={disabled || loading} onClick={onStart}>Start again</Button>
+              <Button variant="outline" disabled={disabled || loading || !!onRetryStop} onClick={submitted ? onNew : onStart}>Start again</Button>
               <Button onClick={onBuild}>Build Now</Button>
             </div>
+            <ConversationPanel id="last-session-transcript" name={scenario.name} messages={inspection.messages} pending={false} voiceState="ended" className="demo-conversation" />
             <PostCallFeedback />
           </section>
+        ) : submitted ? (
+          <div className="survey-actions">
+            <Button variant="outline" disabled={loading || disabled} onClick={onNew}>Start a new response</Button>
+            <PreCallBuildButton onBuild={onBuild} />
+          </div>
         ) : business ? null : (
           <QuickstartPreCallCard onText={onText} scenario={scenario} isLoading={loading} disabled={disabled} error={error} onStart={onStart} onBuild={onBuild} onRequestUseCase={() => setFeedbackPlacement('pre_call')} />
         )}

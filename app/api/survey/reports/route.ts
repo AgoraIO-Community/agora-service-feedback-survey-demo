@@ -19,9 +19,13 @@ export async function POST(request: Request) {
       return Response.json({ error: 'Enter a valid report key.' }, { status: 401, headers });
   }
   try {
-    const versions = await surveyReports(visitor);
+    const { currentVersion, versions } = await surveyReports(visitor);
     const voiceActive = visitor ? await hasActiveVoice(visitor) : false;
-    return Response.json({ source: 'Sandbox', voiceActive, versions: visitor ? addSamples(versions) : versions }, { headers });
+    return Response.json({
+      source: 'Sandbox', voiceActive, currentVersion,
+      versions: visitor ? addSamples(versions) : versions,
+      visitorVersions: visitor ? versions : undefined,
+    }, { headers });
   } catch {
     return Response.json({ error: 'Reports are temporarily unavailable.' }, { status: 503, headers });
   }

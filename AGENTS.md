@@ -130,4 +130,6 @@ Use `SURVEY_MODE=live` for signed 24-hour browser scopes with isolated reports, 
 
 Test conflicting readback after a successful review, hangup with failed storage and reset during a call. Only the visitor with an active call should be blocked from resetting.
 
+Verify the personal receipt in place during a call, after hangup and on same-tab reload. Check both visitor-only and sample-inclusive CSV totals through Inspector → Survey reports.
+
 A new voice call replaces the previous ticket for its draft. Reviews and submissions use the revision and review recorded on the ticket. RTM notifications carry no answers. Local single-process deployments without RTM publishing use a draft-scoped change stream. Completed turns and reconnection reconcile state without periodic reads.

@@ -272,7 +272,7 @@ export async function surveyAction(id: string, input: Input, ticket?: string) {
 }
 
 // Only published question metadata and aggregate counts may leave the server.
-export async function surveyReports(visitor?: Visitor): Promise<VersionReport[]> {
+export async function surveyReports(visitor?: Visitor) {
   const db = await database();
   await cleanupIfDue();
   const versions = new Map<number, VersionReport>();
@@ -288,9 +288,10 @@ export async function surveyReports(visitor?: Visitor): Promise<VersionReport[]>
     versions.set(definition.version, report);
     return report;
   }
-  for (const row of (await db.execute({sql:'SELECT document FROM definitions WHERE id=? AND published=1', args:[seed.id]})).rows) {
+  for (const row of (await db.execute({sql:'SELECT document FROM definitions WHERE id=? AND published=1 ORDER BY version DESC', args:[seed.id]})).rows) {
     addVersion(JSON.parse(String(row.document)));
   }
+  const currentVersion = versions.keys().next().value;
   // Submitted snapshots also preserve versions retired since submission.
   const submitted = await db.execute({
     sql: 'SELECT r.document FROM drafts d JOIN responses r ON r.draft_id=d.id WHERE d.visitor=? AND (d.expires IS NULL OR d.expires>?)',
@@ -319,5 +320,5 @@ export async function surveyReports(visitor?: Visitor): Promise<VersionReport[]>
     report.ratingTotal = totals.get(report.version) ?? 0;
     if (report.rated) report.average = Number((totals.get(report.version)! / report.rated).toFixed(2));
   }
-  return [...versions.values()].sort((a, b) => b.version - a.version);
+  return { currentVersion, versions: [...versions.values()].sort((a, b) => b.version - a.version) };
 }

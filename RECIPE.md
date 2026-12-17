@@ -11,7 +11,7 @@ Run the app using [local setup](README.md#run-it). Choose `Start voice survey`, 
 - My support issue was resolved, but I had to wait a long time.
 - Change my rating from three to four. Skip the improvement question. I decline follow-up.
 
-Review the answers and confirm submission. Read the Sandbox receipt.
+Review the answers and confirm submission. The questionnaire switches to your Sandbox receipt with your rating, follow-up choice and answers. End the call when ready. Reloading the same tab restores the receipt.
 
 ## 3. Architecture & Tech Stack
 
@@ -70,6 +70,6 @@ Choose FAQ in the header to read scenario-specific usage answers in a right-side
 
 Use `SURVEY_MODE=live` for signed 24-hour browser scopes with isolated reports, sample aggregates, CSV and per-visitor reset. The default managed mode requires a report key. Set both `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN` for a dedicated hosted database. Otherwise use local libSQL outside Vercel. Expiry checks apply immediately. Cleanup runs on access and can also run via `GET /api/survey/cleanup` with a `CRON_SECRET` bearer token.
 
-End the call before resetting the demo. A conflicting readback invalidates the current confirmation. Ask for another review before submitting.
+Open **Inspector → Survey reports** for aggregate counts. In live mode, use **Include sample data** to add examples to Version 1 and compare with simulated Version 0. CSV follows the selected scope. End the call before resetting the demo. A conflicting readback invalidates the current confirmation. Ask for another review before submitting.
 
 A new voice call replaces the previous ticket for its draft. Reviews and submissions use the revision and review recorded on the ticket. RTM notifications carry no answers. Local single-process deployments without RTM publishing use a draft-scoped change stream. Completed turns and reconnection reconcile state without periodic reads.

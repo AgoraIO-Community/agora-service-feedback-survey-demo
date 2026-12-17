@@ -3,8 +3,10 @@ import type { VersionReport } from './survey-report';
 
 // Synthetic aggregates never create a response or a draft.
 export function addSamples(versions: VersionReport[]) {
-  const current = versions.find(v => v.version === 1);
-  if (!current) return versions;
+  const original = versions.find(v => v.version === 1);
+  if (!original) return versions;
+  // Keep the visitor-only counts intact for the default view and its CSV.
+  const current = structuredClone(original);
   const earlier = structuredClone(current);
   earlier.version = 0;
   earlier.ratingTotal = 0;
@@ -32,5 +34,5 @@ export function addSamples(versions: VersionReport[]) {
       q.unanswered += 10 - answered - skipped;
     }
   }
-  return [...versions, earlier];
+  return [...versions.map(v => v === original ? current : v), earlier];
 }

@@ -45,12 +45,28 @@ async function main() {
     assert.equal((await reports(request(a + 'tampered'))).status, 401);
     const stats = async (cookie: string) => {
       const data = await (await reports(request(cookie))).json();
+      assert.equal(data.currentVersion, 1);
+      assert.equal(data.visitorVersions.length, 1);
+      const [browser] = data.visitorVersions;
+      assert.equal(browser.responses, data.versions[0].responses - 10);
+      assert.equal(browser.questions.find((q: { id: string }) => q.id === 'rating').answered, browser.rated);
       assert.equal(data.versions[1].average, 3.5, 'The sample-only comparison must stay constant');
       return data.versions[0];
     };
     const initial = await stats(a);
     const [one, two] = await Promise.all([answer(a, 5), answer(b, 1)]);
     assert.notEqual(one, two);
+    const report = await (await reports(request(a))).json();
+    assert.equal(report.visitorVersions[0].average, 5);
+    assert.equal(report.visitorVersions[0].granted, 0);
+    assert.equal(report.visitorVersions[0].declined, 0);
+    assert.equal(report.versions[0].samples, 10);
+    assert.equal(report.versions[0].average, 4.18);
+    assert.ok(!JSON.stringify(report).includes(one));
+    const { questionRows, exportCsv } = await import('../lib/survey-report');
+    assert.equal(questionRows(report.versions).find(q => q.id === 'improvement')?.change, 'Added');
+    assert.match(exportCsv(report.visitorVersions), /"Sandbox","1","1","1","5","5"/);
+    assert.ok(!exportCsv(report.visitorVersions).includes('"Sandbox","0"'));
     assert.equal((await stats(a)).responses, initial.responses + 1);
     const other = await stats(b);
     assert.ok((await stats(a)).average > other.average);

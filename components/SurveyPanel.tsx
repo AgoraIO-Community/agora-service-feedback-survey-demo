@@ -1,24 +1,96 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { questionLabel, type SurveyState } from '@/lib/survey';
+import Image from 'next/image';
+import { questionLabel, type Answer, type Question, type SurveyState } from '@/lib/survey';
 import type { RTMClient } from 'agora-rtm';
 import { listenForSurvey, surveyOrder } from '@/lib/survey-sync';
 import { Button } from './ui/button';
 import { RatingFace } from './RatingFace';
-import { Check, CircleCheck, PencilLine, SkipForward } from 'lucide-react';
+import { Check, CircleCheck, PencilLine, PhoneOff, SkipForward } from 'lucide-react';
 
 const storageKey = 'service-feedback-draft';
-export function surveyOwner(fresh = false) {
-  const key = (!fresh && sessionStorage.getItem(storageKey)) || crypto.randomUUID();
+export function surveyOwner() {
+  const key = existingSurveyOwner() || crypto.randomUUID();
   sessionStorage.setItem(storageKey, key);
   return key;
 }
 
-export function SurveyPanel({ owner, initialRating, onNew, rtm, channel, turn, speaking, stream }: {
+export function clearSurveyOwner() { sessionStorage.removeItem(storageKey); }
+
+const consentLabels = { granted: 'Allowed', declined: 'Declined', unanswered: 'Not selected' };
+
+function answerText(question: Question, answer: Answer) {
+  if (answer.status === 'skipped') return 'Skipped';
+  if (answer.status === 'unanswered') return 'Unanswered';
+  if (question.kind === 'rating' && typeof answer.value === 'number' && question.choices) {
+    return answer.value + ' / ' + question.choices.length + ' · ' + question.choices[answer.value - 1];
+  }
+  return answer.value;
+}
+
+function SurveyReceipt({ state, active }: { state: SurveyState; active: boolean }) {
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    // The submit button can be several screens below the start of the form.
+    if (!active && heading.current && heading.current.getBoundingClientRect().top < 0) {
+      window.scrollTo(0, 0);
+    }
+  }, [active]);
+  const { definition, answers, followUp, receipt } = state;
+  if (!receipt) return null;
+  const rating = definition.questions.find(q => q.id === 'rating' && q.kind === 'rating');
+  const score = answers.rating?.value;
+  const submitted = new Date(receipt.submittedAt).toLocaleString('en-US', {
+    timeZone: 'America/New_York', timeZoneName: 'short',
+    month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit',
+  });
+  return (
+    <section className="survey-card survey-receipt" aria-label="Your submitted response">
+      <header role="status">
+        <h2 ref={heading}><CircleCheck aria-hidden="true" />Feedback submitted</h2>
+        <p>Sandbox · Questionnaire v{definition.version} <time dateTime={receipt.submittedAt}>{submitted}</time></p>
+        {active && <p className="survey-call-note">
+          Call still active. Use <PhoneOff aria-label="End session" /> to hang up.
+        </p>}
+      </header>
+      <dl className="survey-summary">
+        {rating && <div>
+          <dt>Your rating</dt>
+          <dd data-status={answers.rating.status}>
+            {rating.choices?.length === 5 && typeof score === 'number' &&
+              <Image src={'/rating-' + score + '.webp'} alt="" width={32} height={32} />}
+            {answerText(rating, answers.rating)}
+          </dd>
+        </div>}
+        <div>
+          <dt>Follow-up permission</dt>
+          <dd>{consentLabels[followUp]}</dd>
+          {followUp === 'unanswered' && <dd className="survey-source">No contact authorized</dd>}
+          {followUp === 'granted' && <dd className="survey-source">No callback scheduled</dd>}
+        </div>
+      </dl>
+      <dl className="survey-answers">
+        {definition.questions.filter(q => q !== rating).map(question => {
+          const answer = answers[question.id];
+          return <div key={question.id}>
+            <dt>{questionLabel(question, state)}</dt>
+            <dd data-status={answer.status}>{answerText(question, answer)}</dd>
+          </div>;
+        })}
+      </dl>
+      <footer>Receipt ID <span>{receipt.recordId}</span></footer>
+    </section>
+  );
+}
+
+export type SurveyStage = 'draft' | 'submitted';
+
+export function SurveyPanel({ owner, initialRating, active, onStage, rtm, channel, turn, speaking, stream }: {
   owner: string;
   initialRating?: number;
-  onNew?: () => void;
+  active: boolean;
+  onStage: (stage: SurveyStage) => void;
   rtm: RTMClient | null;
   channel?: string;
   turn?: number;
@@ -31,6 +103,10 @@ export function SurveyPanel({ owner, initialRating, onNew, rtm, channel, turn, s
   const [error, setError] = useState('');
   const inflight = useRef(false);
   const [offline, setOffline] = useState('');
+  const stage = state?.receipt ? 'submitted' : state || offline ? 'draft' : undefined;
+  useEffect(() => {
+    if (stage) onStage(stage);
+  }, [stage, onStage]);
   const request = useCallback(async (body: Record<string, unknown>) => {
     const response = await fetch('/api/survey', {
       method: 'POST', cache: 'no-store',
@@ -143,28 +219,22 @@ export function SurveyPanel({ owner, initialRating, onNew, rtm, channel, turn, s
   const unavailable = offline ? <p role="alert">{offline}{' '}
     <Button size="sm" variant="outline" onClick={() => void refresh()}>Retry</Button></p> : null;
   if (!state) return <section className="survey-card" aria-live="polite">{unavailable || 'Loading questionnaire…'}</section>;
+  if (state.receipt) return <SurveyReceipt state={state} active={active} />;
   const { questions } = state.definition;
   const reviewed = Boolean(state.confirmation_id);
   const answered = questions.filter(q => state.answers[q.id].status === 'answered').length;
   const skipped = questions.filter(q => state.answers[q.id].status === 'skipped').length;
   const completed = answered + skipped;
-  const consentLabel = { granted: 'Allowed', declined: 'Declined', unanswered: 'Not selected' }[state.followUp];
   return (
     <section className="survey-card" aria-label="Survey questionnaire">
       <header className="survey-heading"><div>
         <p className="survey-source">Sandbox · Questionnaire v{state.definition.version}</p>
-        <h2>{state.receipt ? 'Response submitted' : reviewed ? 'Review your answers' : 'Your feedback'}</h2>
+        <h2>{reviewed ? 'Review your answers' : 'Your feedback'}</h2>
       </div><span aria-live="polite">{answered} answered · {skipped} skipped · {questions.length - completed} left</span></header>
       <progress aria-label="Survey progress" value={completed} max={questions.length} />
-      {state.receipt && <div className="survey-receipt" role="status"><CircleCheck aria-hidden="true" />
-        <p>Receipt <strong>{state.receipt.recordId}</strong><br />{new Date(state.receipt.submittedAt).toLocaleString('en-US', { timeZone: 'America/New_York', timeZoneName: 'short' })}</p>
-      </div>}
       {questions.map((q, index) => {
         const answer = state.answers[q.id];
-        const rating = q.kind === 'rating' && typeof answer.value === 'number';
-        const display = answer.status === 'skipped' ? 'Skipped' : answer.status === 'unanswered' ? 'Unanswered'
-          : rating ? answer.value + ' · ' + q.choices?.[Number(answer.value) - 1] : answer.value;
-        const editing = edit?.id === q.id && !state.receipt;
+        const editing = edit?.id === q.id;
         const faces = q.kind === 'rating' && q.choices?.length === 5;
         return <div className="survey-question" key={q.id}>
           <div className="survey-row">
@@ -172,11 +242,11 @@ export function SurveyPanel({ owner, initialRating, onNew, rtm, channel, turn, s
               {answer.status === 'answered' ? <Check /> : answer.status === 'skipped' ? <SkipForward /> : index + 1}
             </span>
             <div className="survey-response"><h3>{questionLabel(q, state)}</h3>
-            {!editing && <p data-status={answer.status}>{display}</p>}
+            {!editing && <p data-status={answer.status}>{answerText(q, answer)}</p>}
             {q.id === 'detail' && state.detailNeedsReview && <p role="status">
               Your previous answer no longer applies. Please answer again or skip this question.
             </p>}</div>
-            {!state.receipt && !editing && <Button size="sm" variant="outline" disabled={busy || !!edit}
+            {!editing && <Button size="sm" variant="outline" disabled={busy || !!edit}
               aria-label={'Edit ' + q.id} onClick={() => setEdit({ id: q.id, value: String(answer.value ?? ''), revision: state.revision })}>
               {answer.status === 'unanswered' ? 'Answer' : <><PencilLine />Edit</>}
             </Button>}</div>
@@ -204,19 +274,16 @@ export function SurveyPanel({ owner, initialRating, onNew, rtm, channel, turn, s
         </div>;
       })}
       <div className="survey-question survey-consent"><h3>May we contact you about this feedback?</h3>
-        <p>{consentLabel}</p>
-        {!state.receipt && <div className="survey-actions">{(['granted', 'declined'] as const).map(choice =>
+        <p>{consentLabels[state.followUp]}</p>
+        <div className="survey-actions">{(['granted', 'declined'] as const).map(choice =>
           <Button size="sm" variant={choice === state.followUp ? 'default' : 'outline'} key={choice} aria-pressed={choice === state.followUp}
-            disabled={busy || !!edit || !!offline} onClick={() => change('set_follow_up_consent', { choice })}>{choice === 'granted' ? 'Allow follow-up' : 'Decline follow-up'}</Button>)}</div>}
+            disabled={busy || !!edit || !!offline} onClick={() => change('set_follow_up_consent', { choice })}>{choice === 'granted' ? 'Allow follow-up' : 'Decline follow-up'}</Button>)}</div>
       </div>
       {error && <p role="alert">{error}</p>}{unavailable}
-      <div className="survey-actions">{state.receipt ? <>
-        <Button asChild><a href="/reports" target="_blank" rel="noopener noreferrer">View survey results</a></Button>
-        {onNew && <Button variant="outline" onClick={onNew}>Start a new response</Button>}
-      </> :
+      <div className="survey-actions">
         <Button disabled={!completed || !!edit || busy || !!offline || state.detailNeedsReview} onClick={() => reviewed
           ? change('submit_survey_response', { confirmation_id: state.confirmation_id, confirmed: true })
-          : change('review_survey_response')}>{reviewed ? 'Confirm and submit' : 'Review response'}</Button>}</div>
+          : change('review_survey_response')}>{reviewed ? 'Confirm and submit' : 'Review response'}</Button></div>
     </section>
   );
 }

@@ -22,6 +22,10 @@ The invite handler checks the draft owner, fresh server-issued channel and RTC i
 
 ## Edits and reports
 
+SurveyPanel renders a submitted snapshot as a read-only receipt in place of the form. LandingPage keeps the active voice controls until hangup. Starting over after submission clears the tab’s draft key and returns to the choice of voice or writing. An unfinished response keeps its key across calls.
+
+**Inspector → Survey reports** opens the aggregate view separately. Live reports use `visitorVersions` by default. The existing `versions` aggregates include samples for opt-in comparisons. Both views use the same selected versions for display and CSV. The latest published questionnaire is current, even if a retired version has a higher number.
+
 The hosted Agent sends all explicit changes in one `save_survey_turn` call. Its schema comes from the pinned questionnaire. The store validates the whole turn against one revision and processes resolution before detail. A changed detail prompt invalidates the old answer until the caller answers again or explicitly skips. Voice review checks the proposed rating, choices, text answer statuses and contact decision against the stored draft before issuing confirmation.
 
 In managed mode the operator page at `/reports` requests a fresh snapshot with a dedicated server key, `SURVEY_REPORT_TOKEN`. Without it the route is disabled. The API returns questionnaire metadata and aggregate counts only. Published versions with no submissions remain visible, as do retired versions with responses. The client compares stable question IDs and generates a CSV for the selected versions. Version totals repeat per question. Protect small cohorts from disclosure.

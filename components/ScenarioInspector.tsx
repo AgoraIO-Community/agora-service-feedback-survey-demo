@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { Download } from 'lucide-react';
+import { ArrowUpRight, ChartColumn, Download } from 'lucide-react';
 import {
   Dialog,
   DialogContent,
@@ -353,10 +353,16 @@ export function ScenarioInspector({
             Export session evidence
           </Button>
           <p className="demo-note">
-            Timing data is included. A transcript may contain personal feedback.{' '}
-            <a className="underline" href="/reports" target="_blank" rel="noopener noreferrer">Survey reports</a>
+            Timing data is included. A transcript may contain personal feedback.
           </p>
           {exportError ? <p role="alert">{exportError}</p> : null}
+          <Button asChild variant="outline">
+            <a href="/reports" target="_blank" rel="noopener noreferrer">
+              <ChartColumn />Survey reports<ArrowUpRight />
+              <span className="sr-only"> (opens in a new tab)</span>
+            </a>
+          </Button>
+          <p className="demo-note">Compare questionnaire versions and export aggregate counts.</p>
         </div>
       </DialogContent>
     </Dialog>

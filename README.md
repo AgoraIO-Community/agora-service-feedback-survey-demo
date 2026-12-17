@@ -108,7 +108,9 @@ For immediate voice updates, set server-only `AGORA_CUSTOMER_ID` and `AGORA_CUST
 
 ### Compare and export survey reports
 
-For a public demo set `SURVEY_MODE=live`. A signed HttpOnly cookie scopes this browser for 24 hours. **View survey results** shows 20 sample submissions across two versions plus this visitor’s submissions. CSV uses the same scope. **Reset demo** clears this visitor’s submissions and drafts. Browsers sharing one profile also share the report.
+After confirmation, the questionnaire becomes your receipt. It shows your rating, follow-up choice, answers, and receipt ID. You can end the call or reload the same tab to read it again. Starting a new response returns to the voice and writing options.
+
+For a public demo set `SURVEY_MODE=live`. A signed HttpOnly cookie scopes this browser profile for 24 hours. **Inspector → Survey reports** defaults to this visitor’s submissions. **Include sample data** adds 10 samples to Version 1 and shows 10 samples for simulated Version 0. CSV follows the selected scope and versions. **Reset demo** clears this visitor’s submissions and drafts.
 
 End any voice session in this browser before resetting. If voice review conflicts with saved answers, review again before submitting. Hanging up disconnects the browser immediately. Use **Retry cleanup** if the server cannot confirm completion.
 

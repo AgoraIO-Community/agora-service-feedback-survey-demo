@@ -1,7 +1,7 @@
 'use client';
 
 import Image from 'next/image';
-import { AudioLines, CodeXml, Loader2, PencilLine } from 'lucide-react';
+import { AudioLines, Loader2, PencilLine } from 'lucide-react';
 import { Button } from './ui/button';
 import { Alert, AlertDescription } from './ui/alert';
 import { UseCaseRequestLink } from './DemoFeedback';
@@ -10,6 +10,11 @@ import type { ScenarioPresentation } from '@/lib/presentation';
 import definition from '@/lib/survey-definition.json';
 
 const rating = definition.questions.find(question => question.id === 'rating' && question.kind === 'rating');
+
+// The production overlay instruments this shared pre-call action.
+export function PreCallBuildButton({ onBuild }: { onBuild: React.MouseEventHandler<HTMLButtonElement> }) {
+  return <Button variant="ghost" onClick={onBuild}>Build Now</Button>;
+}
 
 export function QuickstartPreCallCard({
   scenario,
@@ -45,7 +50,7 @@ export function QuickstartPreCallCard({
             <Button size="lg" variant="outline" disabled={unavailable} onClick={() => onText()}>
               <PencilLine />Answer in writing
             </Button>
-            <Button variant="ghost" onClick={onBuild}><CodeXml />Build Now</Button>
+            <PreCallBuildButton onBuild={onBuild} />
           </div>
           {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
         </div>

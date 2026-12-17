@@ -2,7 +2,7 @@
 
 import { type ReactNode } from 'react';
 import Image from 'next/image';
-import { AudioLines, CodeXml } from 'lucide-react';
+import { AudioLines } from 'lucide-react';
 import { EMPTY_INSPECTION, type InspectionSnapshot } from '@/lib/inspection';
 import type { AgentSignalSnapshot } from '@/lib/agent-signal';
 import { getScenarioPresentation } from '@/lib/presentation';
@@ -12,7 +12,7 @@ import { ScenarioIdentity } from './ScenarioIdentity';
 import { Dialog } from './ui/dialog';
 import { ScenarioFaq } from './ScenarioFaq';
 import { ConversationWorkspace } from './ConversationWorkspace';
-import { QuickstartPreCallCard } from './QuickstartPreCallCard';
+import { PreCallBuildButton, QuickstartPreCallCard } from './QuickstartPreCallCard';
 import { ScenarioInspector } from './ScenarioInspector';
 import { DeveloperGuide } from './DeveloperGuide';
 import { ConversationPanel } from './agent-ui/conversation-panel';
@@ -416,7 +416,7 @@ function ScenarioShell({ ui, active, loading, error, disabled = false, onStart, 
             <Button disabled={loading || disabled} aria-busy={loading} onClick={onStart}>
               <AudioLines />{loading ? 'Connecting…' : scenario.startLabel}
             </Button>
-            <Button variant="ghost" onClick={onBuild}><CodeXml />Build Now</Button>
+            <PreCallBuildButton onBuild={onBuild} />
             {error && <p role="alert">{error}</p>}
           </div>}
         {active ? children : inspection.lifecycle === 'ended' ? (

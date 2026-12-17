@@ -1,50 +1,15 @@
 'use client';
 
-import { Loader2, Mic, Star, MessagesSquare, ClipboardList } from 'lucide-react';
+import Image from 'next/image';
+import { AudioLines, CodeXml, Loader2, PencilLine } from 'lucide-react';
 import { Button } from './ui/button';
 import { Alert, AlertDescription } from './ui/alert';
 import { UseCaseRequestLink } from './DemoFeedback';
+import { RatingFace } from './RatingFace';
 import type { ScenarioPresentation } from '@/lib/presentation';
+import definition from '@/lib/survey-definition.json';
 
-const featureIcons = { star: Star, messagesSquare: MessagesSquare, clipboardList: ClipboardList } as const;
-
-function ScenarioFeatures({ scenario }: { scenario: ScenarioPresentation }) {
-  return (
-    <>
-      {scenario.features.length ? (
-        <section
-          className="demo-features"
-          aria-label={scenario.featuresHeading}
-        >
-          <h3>
-            <span className="demo-feature-comparison">
-              {scenario.featuresHeading}
-            </span>
-          </h3>
-          <ul>
-            {scenario.features.map((feature) => {
-              const Icon = featureIcons[feature.icon];
-              return (
-                <li key={feature.title}>
-                  <Icon className="demo-feature-icon" aria-hidden="true" />
-                  {feature.title}
-                </li>
-              );
-            })}
-          </ul>
-        </section>
-      ) : null}
-      <div className="demo-built-with">
-        <span>Built with</span>
-        <ul aria-label="Technology stack">
-          {scenario.builtWith.map((technology) => (
-            <li key={technology}>{technology}</li>
-          ))}
-        </ul>
-      </div>
-    </>
-  );
-}
+const rating = definition.questions.find(question => question.id === 'rating' && question.kind === 'rating');
 
 export function QuickstartPreCallCard({
   scenario,
@@ -63,36 +28,44 @@ export function QuickstartPreCallCard({
   onStart: () => void;
   onRequestUseCase: () => void;
   onBuild: React.MouseEventHandler<HTMLButtonElement>;
-  onText: () => void;
+  onText: (rating?: number) => void;
 }) {
+  const unavailable = isLoading || disabled;
   return (
-    <section className="demo-welcome">
-      <h2>{scenario.name}</h2>
-      <p className="demo-lead">{scenario.summary}</p>
-      <ScenarioFeatures scenario={scenario} />
-      <div className="demo-welcome-actions">
-        <Button
-          size="lg"
-          disabled={isLoading || disabled}
-          aria-busy={isLoading}
-          onClick={onStart}
-        >
-          {isLoading ? (
-            <Loader2 className="animate-spin" data-icon="inline-start" />
-          ) : (
-            <Mic data-icon="inline-start" />
-          )}
-          {isLoading ? 'Connecting…' : scenario.startLabel}
-        </Button>
-        <Button size="lg" variant="outline" onClick={onBuild}>Build Now</Button>
-        <Button size="lg" variant="outline" disabled={isLoading || disabled} onClick={onText}>Answer in writing</Button>
+    <section className="survey-intro">
+      <div className="survey-hero">
+        <div className="survey-copy">
+          <h2>{scenario.name}</h2>
+          <p>{scenario.summary}</p>
+          <div className="survey-entry-actions">
+            <Button size="lg" disabled={unavailable} aria-busy={isLoading} onClick={onStart}>
+              {isLoading ? <Loader2 className="animate-spin" /> : <AudioLines />}
+              {isLoading ? 'Connecting…' : scenario.startLabel}
+            </Button>
+            <Button size="lg" variant="outline" disabled={unavailable} onClick={() => onText()}>
+              <PencilLine />Answer in writing
+            </Button>
+            <Button variant="ghost" onClick={onBuild}><CodeXml />Build Now</Button>
+          </div>
+          {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
+        </div>
+        <div className="survey-portrait" aria-hidden="true">
+          <Image src="/survey-guide.webp" alt="" width={848} height={848} preload />
+        </div>
       </div>
+      {rating?.choices?.length === 5 && (
+        <section className="survey-quick-rating" aria-labelledby="rating-prompt">
+          <h3 id="rating-prompt">{rating.label}</h3>
+          <div className="survey-scale">
+            {rating.choices.map((choice, index) => (
+              <button key={choice} type="button" aria-label={choice} disabled={unavailable} onClick={() => onText(index + 1)}>
+                <RatingFace score={index + 1} label={choice} />
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
       <UseCaseRequestLink onOpen={onRequestUseCase} />
-      {error ? (
-        <Alert variant="destructive">
-          <AlertDescription>{error}</AlertDescription>
-        </Alert>
-      ) : null}
     </section>
   );
 }

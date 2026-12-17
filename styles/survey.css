@@ -1,31 +1,396 @@
-.survey-card { width: 100%; max-width: 760px; margin: 16px auto; background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: clamp(16px, 3vw, 30px); color: var(--foreground); overflow-wrap: anywhere; }
-.survey-heading, .survey-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
-.survey-source, .survey-heading span, .survey-question p { color: var(--muted-foreground); font-size: 14px; }
-.survey-card h2 { font-weight: 650; font-size: 24px; }
-.survey-card h3 { font-weight: 600; }
-.survey-card progress { width: 100%; height: 6px; margin: 12px 0; appearance: none; border: 0; border-radius: 3px; background: var(--border); overflow: hidden; }
-.survey-card progress::-webkit-progress-bar { background: var(--border); }
-.survey-card progress::-webkit-progress-value { background: var(--primary); }
-.survey-card progress::-moz-progress-bar { background: var(--primary); }
-.survey-options input { accent-color: var(--primary); }
-.survey-options label:has(input:checked) { border-color: var(--primary); background: var(--accent); }
-.survey-question { border-bottom: 1px solid var(--border); padding: 14px 0; }
-.survey-question [data-status="skipped"] { color: var(--accent-foreground); }
-.survey-question [data-status="answered"] { color: var(--foreground); white-space: pre-wrap; }
-.survey-actions, .survey-options { display:flex; flex-wrap:wrap; gap:8px; margin-top:12px; }
-.survey-options label { display:flex; align-items:center; gap:8px; border:1px solid var(--border); border-radius:8px; padding:8px 12px; }
-.survey-editor textarea { width:100%; color:var(--foreground); background:var(--muted); border:1px solid var(--input); border-radius:6px; padding:8px; margin-top:8px; }
-.survey-receipt { background:var(--accent); color:var(--accent-foreground); border-radius:8px; padding:12px; }
-.survey-card [role="alert"] { color:var(--destructive); margin-top:10px; }
-.survey-start { display:flex; gap:8px; flex-wrap:wrap; margin-block:10px; }
-.demo-main-content:has(.survey-card) { align-self:start; min-width:0; }
-@media(max-width:600px) { .survey-heading { align-items:flex-start; flex-direction:column; gap:4px; } }
+/* Entry and written responses share the same five-point scale. */
+html.agent-ui-root .demo-workspace-ready:has(.survey-intro, .survey-card) {
+  grid-template-columns: minmax(0, 1fr);
+  max-width: 1168px;
+  padding: clamp(24px, 4vh, 56px) 36px;
+}
 
-.demo-welcome-actions { gap: 10px; flex-wrap: wrap; }
-@media(max-width:800px) {
+.demo-workspace-ready:has(.survey-intro, .survey-card) .demo-sidebar {
+  display: none;
+}
+
+.survey-hero {
+  display: grid;
+  grid-template-columns: 1.15fr 1fr;
+  align-items: center;
+}
+
+.survey-copy h2 {
+  font-size: clamp(44px, 5.3vw, 72px);
+  font-weight: 600;
+  line-height: 1.01;
+  letter-spacing: -0.06em;
+}
+
+.survey-copy p {
+  max-width: 45ch;
+  margin-top: 20px;
+  font-size: clamp(16px, 1.45vw, 19px);
+  color: var(--muted-foreground);
+  line-height: 1.55;
+}
+
+.survey-entry-actions,
+.survey-actions,
+.survey-options {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 14px;
+}
+
+.survey-entry-actions { margin: 28px 0 0; }
+.survey-entry-actions .ag-button { height: 46px; font-size: 15px; }
+.survey-entry-actions .ag-button-ghost { color: var(--muted-foreground); }
+
+.survey-portrait {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  place-items: center;
+  background: radial-gradient(ellipse closest-side, #ffb13325, transparent);
+}
+
+.survey-portrait img {
+  width: min(79%, 45vh, 396px);
+  filter: drop-shadow(0 18px 16px #0006);
+}
+
+.survey-portrait::before,
+.survey-portrait::after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  width: 36%;
+  height: 45%;
+  top: 27%;
+  left: 0;
+  background: repeating-linear-gradient(90deg, #ffc660 0 3px, transparent 3px 8px);
+  mask-image: linear-gradient(90deg, transparent, #0009 60%, transparent);
+  clip-path: polygon(0 49%, 11% 47%, 13% 39%, 16% 48%, 20% 31%, 24% 42%, 29% 13%, 34% 47%, 39% 22%, 43% 41%, 50% 4%, 56% 38%, 64% 16%, 69% 33%, 77% 18%, 81% 42%, 100% 48%, 100% 52%, 81% 58%, 77% 82%, 69% 67%, 64% 84%, 56% 62%, 50% 96%, 43% 59%, 39% 78%, 34% 53%, 29% 87%, 24% 58%, 20% 69%, 16% 52%, 13% 61%, 11% 53%, 0 51%);
+}
+
+.survey-portrait::after {
+  left: auto;
+  right: 0;
+  transform: scaleX(-1);
+}
+
+.survey-quick-rating {
+  border-top: 1px solid var(--border);
+  margin-top: clamp(30px, 5.5vh, 70px);
+  padding-top: clamp(24px, 4.2vh, 48px);
+}
+
+.survey-quick-rating h3 {
+  font-size: clamp(21px, 2vw, 27px);
+  line-height: 1.25;
+  letter-spacing: -0.03em;
+  font-weight: 550;
+}
+
+.survey-scale {
+  container-type: inline-size;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 14px;
+  margin-top: 20px;
+}
+
+.survey-scale :is(button, label) {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 21px 4px 18px;
+  border-radius: 15px;
+  border: 1px solid var(--border);
+  color: var(--foreground);
+  background: var(--card);
+  line-height: 1.3;
+  font-weight: 500;
+  font-size: 15px;
+  text-align: center;
+  cursor: pointer;
+}
+
+.survey-scale img { width: min(62px, 65%); }
+.survey-scale .survey-score { display: none; }
+.survey-scale :is(button, label):hover { background: var(--accent); }
+.survey-scale label:has(input:checked) {
+  background: #ffbd4412;
+  border-color: #ffca60;
+  color: #ffda8e;
+}
+
+.survey-scale label:has(input:focus-visible) {
+  outline: 2px solid var(--ring);
+  outline-offset: 3px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .survey-scale img { transition: transform 160ms ease; }
+  .survey-scale :is(button, label):hover img { transform: translateY(-3px) scale(1.08); }
+}
+
+.survey-intro .demo-use-case-request { text-align: center; margin-top: 28px; }
+
+/* Questionnaire */
+.demo-workspace-ready .demo-main-content:has(.survey-card) {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(240px, 1fr);
+  gap: 40px;
+  align-items: start;
+}
+
+.survey-start {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  align-self: center;
+  overflow-wrap: anywhere;
+}
+
+.survey-start img { width: min(90%, 244px); margin-bottom: 12px; }
+.survey-start .ag-button-primary { height: 44px; min-width: 184px; }
+
+.survey-card {
+  width: 100%;
+  min-width: 0;
+  padding: clamp(18px, 2.4vw, 32px);
+  border-radius: 20px;
+  color: var(--foreground);
+  background: var(--card);
+  border: 1px solid var(--border);
+  overflow-wrap: anywhere;
+}
+
+.survey-heading,
+.survey-row,
+.survey-receipt {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.survey-heading { justify-content: space-between; flex-wrap: wrap; align-items: end; gap: 6px; }
+.survey-source, .survey-heading span, .survey-question p { color: var(--muted-foreground); font-size: 14px; }
+.survey-heading span { padding-bottom: 4px; font-variant-numeric: tabular-nums; }
+.survey-card h2 { font-weight: 600; font-size: 28px; letter-spacing: -0.035em; }
+.survey-card h3 { font-size: 16px; line-height: 1.4; font-weight: 500; }
+.survey-card progress {
+  display: block;
+  width: 100%;
+  height: 5px;
+  margin: 14px 0 6px;
+  appearance: none;
+  border: 0;
+  border-radius: 4px;
+  background: var(--border);
+  overflow: hidden;
+}
+
+.survey-card progress::-webkit-progress-bar { background: transparent; }
+.survey-card progress::-webkit-progress-value { background: #ffc557; }
+.survey-card progress::-moz-progress-bar { background: #ffc557; }
+.survey-question { border-bottom: 1px solid var(--border); padding: 17px 0; }
+.survey-question p { margin-top: 3px; }
+.survey-question p[data-status="answered"] { color: var(--foreground); white-space: pre-wrap; }
+.survey-response { min-width: 0; flex: 1; }
+.survey-marker {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  background: var(--accent);
+  color: var(--muted-foreground);
+  border-radius: 50%;
+  font-size: 14px;
+}
+
+.survey-marker svg { width: 16px; }
+.survey-marker[data-status="answered"] { background: #ffbd441a; color: #ffd279; }
+.survey-editor { min-width: 0; }
+.survey-editor .survey-scale { gap: 8px; margin-top: 14px; }
+.survey-editor .survey-scale label { font-size: 13px; padding: 12px 4px; }
+.survey-editor .survey-scale img { width: min(40px, 74%); }
+.survey-options label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px 12px;
+  cursor: pointer;
+}
+
+.survey-options input { accent-color: #ffd279; }
+.survey-options label:has(input:checked) { border-color: #ffd279; background: var(--accent); }
+.survey-editor textarea {
+  display: block;
+  width: 100%;
+  color: var(--foreground);
+  background: var(--background);
+  border: 1px solid var(--input);
+  border-radius: 9px;
+  padding: 12px;
+  margin-top: 14px;
+}
+
+.survey-receipt {
+  background: #5bddab12;
+  color: #8debcb;
+  border-radius: 10px;
+  padding: 14px;
+  margin-top: 16px;
+}
+
+.survey-card [role="alert"], .survey-start [role="alert"] { color: var(--destructive); margin-top: 10px; }
+.survey-start [role="alert"] { max-width: 32ch; text-align: center; }
+.survey-card > .survey-actions { margin-top: 20px; }
+.demo-workspace-session .survey-card { margin-bottom: 24px; }
+
+@media (max-width: 950px) {
+  .survey-entry-actions .ag-button { font-size: 14px; padding-inline: 12px; }
+  .survey-scale { gap: 8px; }
+  .survey-scale :is(button, label) { font-size: 14px; }
+  .demo-workspace-ready .demo-main-content:has(.survey-card) { gap: 16px; }
+}
+
+@media (max-width: 800px) {
+  html.agent-ui-root .demo-workspace-ready:has(.survey-intro, .survey-card) { max-width: 620px; padding: 22px 20px; }
+  .demo-workspace-ready .demo-main-content:has(.survey-card) { grid-template-columns: minmax(0, 1fr); }
+  .survey-start { display: flex; justify-content: center; flex-wrap: wrap; grid-row: 1; }
+  .survey-start [role="alert"] { margin-top: 0; }
+  .survey-start img { display: none; }
+  .survey-hero { grid-template-columns: 1fr; gap: 16px; text-align: center; }
+  .survey-portrait { grid-row: 1; width: min(88%, 360px); justify-self: center; }
+  .survey-portrait img { width: clamp(128px, 21vh, 210px); }
+  .survey-copy h2 { font-size: clamp(36px, 8vw, 52px); text-wrap: balance; }
+  .survey-copy p { margin: 12px auto 0; font-size: 15px; }
+  .survey-entry-actions { justify-content: center; margin-top: 18px; }
+  .survey-quick-rating { margin-top: 16px; padding-top: 20px; text-align: center; text-wrap: balance; }
+  .survey-intro .demo-use-case-request { margin-top: 20px; }
   .demo-workspace:has(.survey-card) .demo-sidebar { display: none; }
-  .demo-workspace:has(.survey-card) .demo-dock-host {
-    position: fixed; bottom: 8px; left: 12px; right: 12px; z-index: 5;
+}
+
+@media (max-width: 600px) {
+  .survey-card { padding: 16px; }
+  .survey-row { gap: 10px; }
+  .survey-card h3 { font-size: 15px; }
+  .survey-marker { width: 26px; height: 26px; }
+  .survey-entry-actions { gap: 6px; }
+  .survey-entry-actions .ag-button { font-size: 13px; padding-inline: 10px; }
+  .survey-entry-actions .ag-button-ghost { height: 34px; }
+  .survey-scale, .survey-editor .survey-scale { gap: 5px; }
+  .survey-scale :is(button, label), .survey-editor .survey-scale label { padding: 12px 2px; }
+  .survey-scale span { font-size: 11px; }
+  .survey-scale img { width: min(42px, 86%); }
+  .survey-scale :is(button, label) { border-radius: 10px; }
+  .survey-heading { flex-direction: column; align-items: flex-start; }
+  .survey-actions { gap: 6px; }
+}
+
+@container (max-width: 424px) {
+  .survey-scale .survey-label { display: none; }
+  .survey-scale .survey-score { display: inline; font-size: 14px; }
+}
+
+@media (max-width: 359px) {
+  .survey-entry-actions { flex-direction: column; }
+  .survey-entry-actions .ag-button:not(.ag-button-ghost) { width: 100%; }
+  .survey-start { gap: 4px; }
+  .survey-start .ag-button-primary { min-width: 0; }
+  .survey-start .ag-button { font-size: 13px; padding-inline: 9px; }
+}
+
+/* Let the two panels scroll independently. The dock owns the final grid row. */
+.demo-shell:has(.demo-dock-host) {
+  height: 100dvh;
+}
+
+html.agent-ui-root .demo-workspace:has(.demo-dock-host) {
+  flex: 1;
+  min-height: 0;
+  max-width: 1440px;
+  grid-template:
+    "notice notice" auto
+    "survey chat" minmax(0, 1fr)
+    "dock dock" auto / minmax(0, 1fr) minmax(0, 1fr);
+  gap: 0 24px;
+  padding: 16px 24px max(12px, env(safe-area-inset-bottom));
+
+  .demo-main-content { display: contents; }
+  .demo-main-content > [role="alert"] { grid-area: notice; margin-bottom: 12px; }
+  .survey-card {
+    grid-area: survey;
+    overflow-y: auto;
+    margin: 0;
+    padding: clamp(16px, 2vw, 28px);
   }
-  .demo-workspace:has(.survey-card) .demo-session { margin-bottom: 88px; }
+
+  .demo-session {
+    grid-area: chat;
+    min-width: 0;
+    height: auto;
+    border: 1px solid var(--border);
+    border-radius: 20px;
+    padding: clamp(16px, 2vw, 28px);
+    background: var(--background);
+  }
+
+  .demo-session-heading {
+    flex-flow: row wrap;
+    align-items: center;
+    gap: 2px 12px;
+    margin: 0;
+    padding: 0 0 14px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .demo-session-heading h2 { font-size: 24px; letter-spacing: -0.03em; }
+  .demo-dock-host {
+    grid-area: dock;
+    border-top: 1px solid var(--border);
+    padding-top: 14px;
+    margin-top: 20px;
+  }
+
+  .demo-sidebar {
+    grid-area: dock;
+    align-self: end;
+    justify-self: start;
+    padding: 0;
+    z-index: 11;
+  }
+
+  .demo-agent { display: flex; align-items: center; gap: 8px; }
+  .demo-agent-control { position: static; }
+  .demo-signal-canvas { width: 98px; height: 54px; }
+  .demo-agent-copy { text-align: left; }
+  .demo-agent-copy p { margin-top: 0; }
+
+  @media (max-width: 1080px) {
+    .demo-agent-copy { max-width: 104px; }
+    .demo-signal-canvas { width: 68px; }
+  }
+
+  @media (max-width: 800px) {
+    grid-template:
+      "notice" auto
+      "survey" minmax(0, 3fr)
+      "chat" minmax(0, 2fr)
+      "dock" auto / minmax(0, 1fr);
+    padding: 6px 12px max(8px, env(safe-area-inset-bottom));
+    .demo-sidebar { display: none; }
+    .demo-session { margin-top: 10px; padding: 8px 14px; }
+    .demo-session-heading { padding-bottom: 4px; }
+    .demo-session-heading h2 { font-size: 17px; }
+    .demo-session-meta { gap: 4px; }
+    .demo-dock-host { margin: 0; border: 0; padding-top: 8px; }
+    .demo-voice-dock-call { gap: 4px; }
+  }
 }

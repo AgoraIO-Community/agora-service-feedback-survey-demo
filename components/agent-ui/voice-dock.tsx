@@ -79,7 +79,7 @@ export function VoiceDock({
         </Tooltip>
         <Tooltip>
           <TooltipTrigger asChild>
-            <Button icon variant="secondary" disabled={ending || state === 'ended'} aria-label="End voice session" onClick={onEnd}>
+            <Button icon variant="danger" disabled={ending || state === 'ended'} aria-label="End voice session" onClick={onEnd}>
               <PhoneOff aria-hidden="true" />
             </Button>
           </TooltipTrigger>

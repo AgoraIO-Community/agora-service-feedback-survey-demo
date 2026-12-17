@@ -4,8 +4,8 @@ export type { ScenarioPresentation } from '@/types/presentation';
 export const presentation: ScenarioPresentation = {
   "id": "09-customer-survey",
   "name": "Service Feedback Survey",
-  "purpose": "Feedback with thoughtful follow-up",
-  "summary": "Share what worked, explain specific concerns and suggest improvements in a short, adaptive interview.",
+  "purpose": "Rate your support experience",
+  "summary": "Tell us what went well and what we could improve. Share your feedback by voice or in writing.",
   "featuresHeading": "In this conversation",
   "features": [
     {

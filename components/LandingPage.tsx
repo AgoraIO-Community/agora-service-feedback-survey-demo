@@ -1,6 +1,8 @@
 'use client';
 
 import { type ReactNode } from 'react';
+import Image from 'next/image';
+import { AudioLines, CodeXml } from 'lucide-react';
 import { EMPTY_INSPECTION, type InspectionSnapshot } from '@/lib/inspection';
 import type { AgentSignalSnapshot } from '@/lib/agent-signal';
 import { getScenarioPresentation } from '@/lib/presentation';
@@ -73,6 +75,7 @@ const SESSION_LIMIT_MS = 10 * 60 * 1000;
 export default function LandingPage() {
   const [showConversation, setShowConversation] = useState(false);
   const [owner, setOwner] = useState('');
+  const [initialRating, setInitialRating] = useState<number>();
   useEffect(() => {
     setOwner(existingSurveyOwner() ?? '');
     if (typeof BroadcastChannel === 'undefined') return;
@@ -83,8 +86,9 @@ export default function LandingPage() {
     };
     return () => resets.close();
   }, []);
-  const openSurvey = (fresh = false) => {
+  const openSurvey = (fresh = false, rating?: number) => {
     const key = surveyOwner(fresh);
+    setInitialRating(rating);
     setOwner(key);
     return key;
   };
@@ -212,7 +216,7 @@ export default function LandingPage() {
       });
       setShowConversation(true);
     } catch (err) {
-      setError('Could not start the feedback survey. Check microphone access and try again.');
+      setError('Could not start the voice survey. Try again or continue in writing.')
       console.error('Error starting conversation:', err);
     } finally {
       setIsLoading(false);
@@ -325,8 +329,8 @@ export default function LandingPage() {
     <ScenarioShell ui={ui} active={showConversation} loading={isLoading} error={error} disabled={ending} onStart={handleStartConversation} endedByTimeout={endedByTimeout}
       onRetryStop={pendingStop ? handleEndConversation : undefined}
       onBuild={openBuild} buildOpen={buildOpen} onBuildOpenChange={setBuildOpen} onCloseBuildAutoFocus={restoreBuildFocus}
-      onText={() => openSurvey()}
-      business={owner ? <SurveyPanel key={owner} owner={owner}
+      onText={rating => openSurvey(false, rating)}
+      business={owner ? <SurveyPanel key={owner} owner={owner} initialRating={initialRating}
         rtm={agoraData?.surveySync ? rtmClient : null}
         channel={agoraData?.surveySync ? agoraData.channel : undefined}
         stream={agoraData?.surveySync === 'stream'}
@@ -379,7 +383,7 @@ function ScenarioShell({ ui, active, loading, error, disabled = false, onStart, 
   onCloseBuildAutoFocus: (event: Event) => void;
   children: ReactNode;
   business?: ReactNode;
-  onText: () => void;
+  onText: (rating?: number) => void;
   endedByTimeout?: boolean;
 }) {
   const scenario = getScenarioPresentation();
@@ -407,8 +411,14 @@ function ScenarioShell({ ui, active, loading, error, disabled = false, onStart, 
       <ConversationWorkspace scenario={scenario} activity={activity} inspection={inspection}>
         {business}
         {business && !active && inspection.lifecycle !== 'ended' &&
-          <div className="survey-start"><Button disabled={loading} onClick={onStart}>{loading ? 'Connecting…' : scenario.startLabel}</Button>
-            {error && <p role="alert">{error}</p>}</div>}
+          <div className="survey-start">
+            <Image src="/survey-guide.webp" alt="" width={224} height={224} />
+            <Button disabled={loading || disabled} aria-busy={loading} onClick={onStart}>
+              <AudioLines />{loading ? 'Connecting…' : scenario.startLabel}
+            </Button>
+            <Button variant="ghost" onClick={onBuild}><CodeXml />Build Now</Button>
+            {error && <p role="alert">{error}</p>}
+          </div>}
         {active ? children : inspection.lifecycle === 'ended' ? (
           <section className="demo-session demo-session-ended">
             <div className="demo-session-heading">

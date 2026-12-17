@@ -5,6 +5,8 @@ import { questionLabel, type SurveyState } from '@/lib/survey';
 import type { RTMClient } from 'agora-rtm';
 import { listenForSurvey, surveyOrder } from '@/lib/survey-sync';
 import { Button } from './ui/button';
+import { RatingFace } from './RatingFace';
+import { Check, CircleCheck, PencilLine, SkipForward } from 'lucide-react';
 
 const storageKey = 'service-feedback-draft';
 export function surveyOwner(fresh = false) {
@@ -13,8 +15,9 @@ export function surveyOwner(fresh = false) {
   return key;
 }
 
-export function SurveyPanel({ owner, onNew, rtm, channel, turn, speaking, stream }: {
+export function SurveyPanel({ owner, initialRating, onNew, rtm, channel, turn, speaking, stream }: {
   owner: string;
+  initialRating?: number;
   onNew?: () => void;
   rtm: RTMClient | null;
   channel?: string;
@@ -44,9 +47,15 @@ export function SurveyPanel({ owner, onNew, rtm, channel, turn, speaking, stream
   const queued = useRef<number | undefined>(undefined);
   const accept = useCallback((next: SurveyState) => {
     if (current.current && surveyOrder(next) <= surveyOrder(current.current)) return;
+    // The landing-page choice opens an editor. Only Save answer writes the rating.
+    if (!current.current && initialRating && !next.receipt && !next.confirmation_id &&
+        next.answers.rating?.status === 'unanswered' &&
+        next.definition.questions.some(q => q.id === 'rating' && q.kind === 'rating' && q.choices?.length === 5)) {
+      setEdit({ id: 'rating', value: String(initialRating), revision: next.revision });
+    }
     current.current = next;
     setState(next);
-  }, []);
+  }, [initialRating]);
 
   // Collapse events received during a read or write into one catch-up request.
   const refresh = useCallback(async function fetchLatest(order = Infinity) {
@@ -136,38 +145,51 @@ export function SurveyPanel({ owner, onNew, rtm, channel, turn, speaking, stream
   if (!state) return <section className="survey-card" aria-live="polite">{unavailable || 'Loading questionnaire…'}</section>;
   const { questions } = state.definition;
   const reviewed = Boolean(state.confirmation_id);
-  const completed = questions.filter(q => state.answers[q.id].status !== 'unanswered').length;
+  const answered = questions.filter(q => state.answers[q.id].status === 'answered').length;
+  const skipped = questions.filter(q => state.answers[q.id].status === 'skipped').length;
+  const completed = answered + skipped;
   const consentLabel = { granted: 'Allowed', declined: 'Declined', unanswered: 'Not selected' }[state.followUp];
   return (
     <section className="survey-card" aria-label="Survey questionnaire">
       <header className="survey-heading"><div>
         <p className="survey-source">Sandbox · Questionnaire v{state.definition.version}</p>
         <h2>{state.receipt ? 'Response submitted' : reviewed ? 'Review your answers' : 'Your feedback'}</h2>
-      </div><span>{completed} of {questions.length} addressed</span></header>
+      </div><span aria-live="polite">{answered} answered · {skipped} skipped · {questions.length - completed} left</span></header>
       <progress aria-label="Survey progress" value={completed} max={questions.length} />
-      {state.receipt && <p className="survey-receipt" role="status">Receipt <strong>{state.receipt.recordId}</strong><br />{new Date(state.receipt.submittedAt).toLocaleString('en-US', { timeZone: 'America/New_York', timeZoneName: 'short' })}</p>}
-      {questions.map(q => {
+      {state.receipt && <div className="survey-receipt" role="status"><CircleCheck aria-hidden="true" />
+        <p>Receipt <strong>{state.receipt.recordId}</strong><br />{new Date(state.receipt.submittedAt).toLocaleString('en-US', { timeZone: 'America/New_York', timeZoneName: 'short' })}</p>
+      </div>}
+      {questions.map((q, index) => {
         const answer = state.answers[q.id];
         const rating = q.kind === 'rating' && typeof answer.value === 'number';
         const display = answer.status === 'skipped' ? 'Skipped' : answer.status === 'unanswered' ? 'Unanswered'
           : rating ? answer.value + ' · ' + q.choices?.[Number(answer.value) - 1] : answer.value;
         const editing = edit?.id === q.id && !state.receipt;
+        const faces = q.kind === 'rating' && q.choices?.length === 5;
         return <div className="survey-question" key={q.id}>
-          <div className="survey-row"><div><h3>{questionLabel(q, state)}</h3>
-            <p data-status={answer.status}>{display}</p>
+          <div className="survey-row">
+            <span className="survey-marker" data-status={answer.status} aria-hidden="true">
+              {answer.status === 'answered' ? <Check /> : answer.status === 'skipped' ? <SkipForward /> : index + 1}
+            </span>
+            <div className="survey-response"><h3>{questionLabel(q, state)}</h3>
+            {!editing && <p data-status={answer.status}>{display}</p>}
             {q.id === 'detail' && state.detailNeedsReview && <p role="status">
               Your previous answer no longer applies. Please answer again or skip this question.
             </p>}</div>
             {!state.receipt && !editing && <Button size="sm" variant="outline" disabled={busy || !!edit}
               aria-label={'Edit ' + q.id} onClick={() => setEdit({ id: q.id, value: String(answer.value ?? ''), revision: state.revision })}>
-              {answer.status === 'unanswered' ? 'Answer' : 'Edit'}
+              {answer.status === 'unanswered' ? 'Answer' : <><PencilLine />Edit</>}
             </Button>}</div>
           {editing && edit && <fieldset className="survey-editor" disabled={busy}>
             <legend className="sr-only">{questionLabel(q, state)}</legend>
-            {q.choices ? <div className="survey-options">{q.choices.map((option, index) => {
+            {q.choices ? <div className={faces ? 'survey-scale' : 'survey-options'}>{q.choices.map((option, index) => {
               const value = q.kind === 'rating' ? String(index + 1) : option;
-              return <label key={option}><input type="radio" name={q.id} value={value} checked={edit.value === value}
-                onChange={() => setEdit({ ...edit, value })} />{q.kind === 'rating' ? value + ' · ' : ''}{option}</label>;
+              return <label key={option}>
+                <input type="radio" name={q.id} value={value} checked={edit.value === value}
+                  className={faces ? 'sr-only' : undefined} aria-label={faces ? option : undefined}
+                  onChange={() => setEdit({ ...edit, value })} />
+                {faces ? <RatingFace score={index + 1} label={option} /> : q.kind === 'rating' ? value + ' · ' + option : option}
+              </label>;
             })}</div> : <textarea aria-label={questionLabel(q, state)} maxLength={1000} rows={3} value={edit.value}
               onChange={e => setEdit({ ...edit, value: e.target.value })} />}
             <div className="survey-actions">
@@ -181,7 +203,7 @@ export function SurveyPanel({ owner, onNew, rtm, channel, turn, speaking, stream
           </fieldset>}
         </div>;
       })}
-      <div className="survey-question"><h3>May we contact you about this feedback?</h3>
+      <div className="survey-question survey-consent"><h3>May we contact you about this feedback?</h3>
         <p>{consentLabel}</p>
         {!state.receipt && <div className="survey-actions">{(['granted', 'declined'] as const).map(choice =>
           <Button size="sm" variant={choice === state.followUp ? 'default' : 'outline'} key={choice} aria-pressed={choice === state.followUp}

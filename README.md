@@ -31,7 +31,7 @@ A voice AI service feedback survey demo built with Agora and Next.js. Discuss a 
 ## Tech Stack
 
 - **Frontend:** Next.js, React, TypeScript.
-- **Voice AI:** Agora Conversational AI, Agents SDK, RTC and RTM.
+- **Voice AI:** Agora Conversational AI v3 (`agora-agents` 3.x, Platform API `https://agents.api.agora.io`), RTC and RTM. The v2 implementation is kept on the [`v2` branch](https://github.com/AgoraIO-Community/agora-service-feedback-survey-demo/tree/v2).
 - **Models:** Deepgram STT, OpenAI LLM, MiniMax TTS.
 
 <a id="quick-start"></a>

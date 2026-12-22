@@ -45,14 +45,14 @@ export function getScenarioTools(delivery?: { origin: string; ticket: string; dr
     };
   }
   return [
-    tool('get_survey_definition', 'Load the published questionnaire and current draft. Call first and again after conflicts.', { survey_id: { type: 'string', enum: [delivery.definition.id] } }),
-    tool('save_survey_turn', 'Save ALL explicit answers, corrections, skips and contact choices in this turn together. Use keep for every unmentioned field. Check the returned draft before speaking.', {
+    tool('getSurveyDefinition', 'Load the published questionnaire and current draft. Call first and again after conflicts.', { survey_id: { type: 'string', enum: [delivery.definition.id] } }),
+    tool('saveSurveyTurn', 'Save ALL explicit answers, corrections, skips and contact choices in this turn together. Use keep for every unmentioned field. Check the returned draft before speaking.', {
       ...turnFields(delivery.definition),
     }),
-    tool('review_survey_response', 'Check the intended recap against the saved draft. Include every answer status and contact decision. Only read back a successful review and then ask for submission confirmation.', {
+    tool('reviewSurveyResponse', 'Check the intended recap against the saved draft. Include every answer status and contact decision. Only read back a successful review and then ask for submission confirmation.', {
       ...turnFields(delivery.definition, true),
     }),
-    tool('submit_survey_response', 'Submit only after explicit agreement to submit this reviewed revision. The server checks the last successful review for this call.', {
+    tool('submitSurveyResponse', 'Submit only after explicit agreement to submit this reviewed revision. The server checks the last successful review for this call.', {
       confirmed: { type: 'boolean', enum: [true] },
     }),
   ];

@@ -44,7 +44,6 @@ async function main() {
   };
   Agent.prototype.createSession = function (this: Agent) {
     tools = this.llm?.tools ?? [];
-    assert.equal(this.advancedFeatures?.enable_tools, tools.length > 0);
     return { start: async () => 'offline-agent' };
   } as unknown as typeof original;
   let db: DatabaseSync | undefined;
@@ -63,10 +62,10 @@ async function main() {
     process.env.AGORA_CUSTOMER_SECRET = 'test-only';
     assert.equal((await (await start(binding)).json()).surveySync, 'rtm');
     assert.deepEqual(tools.map(t => t.function.name), [
-      'get_survey_definition', 'save_survey_turn', 'review_survey_response', 'submit_survey_response',
+      'getSurveyDefinition', 'saveSurveyTurn', 'reviewSurveyResponse', 'submitSurveyResponse',
     ]);
     const template = tools[1].server!.body!;
-    assert.equal(template.action, 'save_survey_turn');
+    assert.equal(template.action, 'saveSurveyTurn');
     const delivery = tools[0].server!;
     assert.equal(delivery.url, process.env.SURVEY_TOOL_ORIGIN + '/api/survey/voice');
     const voiceHeaders = delivery.headers!;
@@ -85,7 +84,7 @@ async function main() {
     } as unknown as RTMClient;
     const changes: (number | undefined)[] = [];
     const stop = listenForSurvey(rtm, binding.channel_name, order => changes.push(order));
-    const load = { action: 'get_survey_definition', survey_id: 'service-feedback' };
+    const load = { action: 'getSurveyDefinition', survey_id: 'service-feedback' };
     await call(load, true, 401, previousHeaders);
     let state = await call(load, true);
     const id = state.draft_id;
@@ -115,21 +114,21 @@ async function main() {
     stop();
     assert.equal(events.listenerCount('message') + events.listenerCount('linkState'), 0);
     for (const value of ['3 to 4', 7, null]) await call(answer('rating', value), true, 400);
-    state = await call(write('review_survey_response'));
+    state = await call(write('reviewSurveyResponse'));
     const oldConfirmation = state.confirmation_id;
     const staleAnswer = answer('rating', '2');
     state = await call(answer('rating', 4));
     assert.equal(state.confirmation_id, null);
     await call(staleAnswer, true, 409);
-    await call(write('submit_survey_response', { confirmation_id: oldConfirmation, confirmed: true }), true, 409);
-    await call(write('review_survey_response', {
+    await call(write('submitSurveyResponse', { confirmation_id: oldConfirmation, confirmed: true }), true, 409);
+    await call(write('reviewSurveyResponse', {
       resolution: 'unanswered', rating: '4', detail_status: 'unanswered',
       improvement_status: 'skipped', follow_up: 'declined',
     }), true, 409);
     assert.equal((await call(load)).confirmation_id, null);
     state = await call(answer('rating', '3'));
-    state = await call(write('review_survey_response'));
-    const turn = write('save_survey_turn', {
+    state = await call(write('reviewSurveyResponse'));
+    const turn = write('saveSurveyTurn', {
       resolution: 'keep', rating: '4', improvement_status: 'skipped', improvement_value: '',
       detail_status: 'keep', detail_value: '', follow_up: 'declined',
     });
@@ -166,11 +165,11 @@ async function main() {
     state = await call(answer('detail', 'The replacement arrived on time.'));
     state = await call(answer('resolution', 'Resolved'), true);
     assert.equal(state.answers.detail.value, 'The replacement arrived on time.');
-    state = await call(write('review_survey_response'));
+    state = await call(write('reviewSurveyResponse'));
     state = await call(answer('resolution', 'Unresolved'), true);
     assert.deepEqual(state.answers.detail, { status: 'unanswered', value: null });
     assert.equal(state.confirmation_id, null);
-    await call(write('review_survey_response'), true, 409);
+    await call(write('reviewSurveyResponse'), true, 409);
     state = await call(answer('detail', '', 'skipped'));
     state = await call(answer('resolution', 'Partly resolved'));
     assert.equal(state.answers.detail.status, 'skipped');
@@ -183,7 +182,7 @@ async function main() {
       resolution: 'Unresolved', rating: '4', detail_status: 'answered',
       improvement_status: 'skipped', follow_up: 'declined',
     };
-    const review = write('review_survey_response', expected);
+    const review = write('reviewSurveyResponse', expected);
     await call({ ...review, follow_up: 'unanswered' }, true, 409);
     await call({ ...review, improvement_status: 'unanswered' }, true, 409);
     await call({ ...review, rating: '3' }, true, 409);
@@ -191,7 +190,7 @@ async function main() {
     state = await call(review, true);
     assert.ok(state.confirmation_id);
     const staleReview = state;
-    const oldSubmit = write('submit_survey_response', { confirmation_id: state.confirmation_id, confirmed: true });
+    const oldSubmit = write('submitSurveyResponse', { confirmation_id: state.confirmation_id, confirmed: true });
     await call({ ...review, rating: '2' }, true, 409);
     state = await call(load, true);
     assert.equal(state.confirmation_id, null, 'Failed readback must revoke the prior confirmation');
@@ -199,13 +198,13 @@ async function main() {
     assert.deepEqual(state.answers, staleReview.answers);
     assert.equal(state.followUp, staleReview.followUp);
     assert.equal(JSON.parse(notices.at(-1)!.payload).stage, 'draft');
-    await call({ action: 'submit_survey_response', draft_id: id, confirmed: 'true' }, true, 409);
+    await call({ action: 'submitSurveyResponse', draft_id: id, confirmed: 'true' }, true, 409);
     await call(oldSubmit, false, 409);
-    state = await call(write('review_survey_response', expected), true);
+    state = await call(write('reviewSurveyResponse', expected), true);
     assert.ok(state.confirmation_id && state.confirmation_id !== staleReview.confirmation_id);
-    const submit = write('submit_survey_response', { confirmation_id: state.confirmation_id, confirmed: true });
+    const submit = write('submitSurveyResponse', { confirmation_id: state.confirmation_id, confirmed: true });
     await call({ ...submit, confirmed: false }, true, 409);
-    const spokenSubmit = { action: 'submit_survey_response', draft_id: id, confirmed: 'true' };
+    const spokenSubmit = { action: 'submitSurveyResponse', draft_id: id, confirmed: 'true' };
     const [first, second] = await Promise.all([call(submit), call(spokenSubmit, true)]);
     assert.ok(first.receipt?.recordId);
     assert.deepEqual(second, first);

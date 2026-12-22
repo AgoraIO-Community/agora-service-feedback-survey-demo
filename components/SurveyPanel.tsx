@@ -282,8 +282,8 @@ export function SurveyPanel({ owner, initialRating, active, onStage, rtm, channe
       {error && <p role="alert">{error}</p>}{unavailable}
       <div className="survey-actions">
         <Button disabled={!completed || !!edit || busy || !!offline || state.detailNeedsReview} onClick={() => reviewed
-          ? change('submit_survey_response', { confirmation_id: state.confirmation_id, confirmed: true })
-          : change('review_survey_response')}>{reviewed ? 'Confirm and submit' : 'Review response'}</Button></div>
+          ? change('submitSurveyResponse', { confirmation_id: state.confirmation_id, confirmed: true })
+          : change('reviewSurveyResponse')}>{reviewed ? 'Confirm and submit' : 'Review response'}</Button></div>
     </section>
   );
 }

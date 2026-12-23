@@ -9,7 +9,7 @@ for (const key of ['role', 'workflow', 'guardrails', 'greeting'] as const) asser
 assert.match(getScenarioPrompt(), /# Goal and conversation flow/);
 assert.match(getScenarioPrompt(), /# Survey capabilities/);
 assert.match(getScenarioPrompt(), /Conversation only for this voice session/);
-assert.match(getScenarioPrompt(config.id, true), /submit_survey_response only after a clear yes/);
+assert.match(getScenarioPrompt(config.id, true), /submitSurveyResponse only after a clear yes/);
 assert.doesNotMatch(getScenarioPrompt(), /AG-100[123]|patient-alex|AST-R3001|travelerKey|participantId/);
 console.log('Scenario conversation contract passed: ' + config.id);
 

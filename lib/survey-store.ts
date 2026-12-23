@@ -207,13 +207,13 @@ export async function surveyAction(id: string, input: Input, ticket?: string) {
         args: [state.revision, reviewed, digest(ticket)],
       });
     };
-    if (input.action === 'get_survey_definition') {
+    if (input.action === 'getSurveyDefinition') {
       if (input.survey_id !== state.definition.id) throw new SurveyError(404, 'Unknown questionnaire.');
       if (voice && voice.observed !== state.revision) await observe(null);
       return result;
     }
     if (input.draft_id !== state.draft_id) throw new SurveyError(403, 'Draft mismatch.');
-    const submitting = input.action === 'submit_survey_response';
+    const submitting = input.action === 'submitSurveyResponse';
     // Each voice ticket tracks the revision it read and the review it verified.
     const revision = input.revision ?? voice?.observed;
     const confirmation = input.confirmation_id ?? voice?.reviewed;
@@ -233,10 +233,10 @@ export async function surveyAction(id: string, input: Input, ticket?: string) {
       case 'set_follow_up_consent':
         setConsent(state, input.choice);
         break;
-      case 'save_survey_turn':
+      case 'saveSurveyTurn':
         saveTurn(state, input);
         break;
-      case 'review_survey_response':
+      case 'reviewSurveyResponse':
         if (state.detailNeedsReview)
           throw new SurveyError(409, 'The follow-up question changed. Answer it again or skip it before review.');
         if (!Object.values(state.answers).some(answer => answer.status !== 'unanswered'))
@@ -254,13 +254,13 @@ export async function surveyAction(id: string, input: Input, ticket?: string) {
           state.confirmation_id ??= randomUUID();
         }
         break;
-      case 'submit_survey_response':
+      case 'submitSurveyResponse':
         state.receipt = { recordId: randomUUID(), submittedAt: state.updatedAt };
         await db.execute({ sql: 'INSERT INTO responses VALUES (?,?,?)', args: [state.draft_id, state.receipt.recordId, JSON.stringify(state)] });
         return result;
       default: throw new SurveyError(400, 'Unknown survey action.');
     }
-    if (input.action !== 'review_survey_response') {
+    if (input.action !== 'reviewSurveyResponse') {
       state.revision++;
       state.confirmation_id = null;
     }

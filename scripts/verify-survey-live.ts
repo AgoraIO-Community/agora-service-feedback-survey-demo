@@ -37,8 +37,8 @@ async function main() {
     };
     const { draft_id } = await call({ action: 'open' });
     const { revision } = await call({ action: 'save_survey_answer', draft_id, revision: 0, question_id: 'rating', status: 'answered', value: rating });
-    const { confirmation_id } = await call({ action: 'review_survey_response', draft_id, revision });
-    await call({ action: 'submit_survey_response', draft_id, revision, confirmation_id, confirmed: true });
+    const { confirmation_id } = await call({ action: 'reviewSurveyResponse', draft_id, revision });
+    await call({ action: 'submitSurveyResponse', draft_id, revision, confirmation_id, confirmed: true });
     return draft_id;
   }
   try {
@@ -85,7 +85,7 @@ async function main() {
     assert.equal(await canReset(b), true);
     assert.deepEqual(await stats(a), initial);
     assert.deepEqual(await stats(b), other);
-    const read = (ticket: string) => voice(request('', { action: 'get_survey_definition', survey_id: 'service-feedback' }, ticket));
+    const read = (ticket: string) => voice(request('', { action: 'getSurveyDefinition', survey_id: 'service-feedback' }, ticket));
     const old = await issueVoiceTicket(two, 'previous');
     await bindAgent(old, 'old');
     const fresh = await issueVoiceTicket(two, 'next');

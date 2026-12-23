@@ -21,7 +21,7 @@ export async function handleSurvey(request: Request, voice = false) {
     const id = voice ? '' : await ownerDraft(token, opening, visitor);
     if (opening) return NextResponse.json(await readSurvey(id), { headers });
     const { state, channel, conflict } = await surveyAction(id, input, voice ? token : undefined);
-    if (channel && input.action !== 'get_survey_definition') await notifySurvey(channel, state);
+    if (channel && input.action !== 'getSurveyDefinition') await notifySurvey(channel, state);
     if (conflict) throw conflict;
     return NextResponse.json(state, { headers });
   } catch (error) {
